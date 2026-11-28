@@ -96,21 +96,38 @@ function onNext() {
 // móvil el toque lo abre solo, y `showPicker()` cubre el escritorio.
 const dayInput = ref<HTMLInputElement | null>(null)
 
+// En el móvil el toque ya abre el calendario; en el escritorio hay que pedirlo. Solo
+// se pide donde hay ratón (puntero fino) para no abrirlo dos veces.
 function openPicker() {
+  const input = dayInput.value
+  if (!input || typeof input.showPicker !== 'function') return
+  if (typeof window.matchMedia === 'function' && !window.matchMedia('(pointer: fine)').matches) return
+
   try {
-    dayInput.value?.showPicker()
+    input.showPicker()
   } catch {
-    // Sin showPicker() (navegadores antiguos) el propio toque sobre el input basta.
+    // Ya abierto o sin permiso (InvalidStateError/NotAllowedError): el toque basta.
   }
 }
 
+// Fecha máxima del selector, ligada al reloj de la barra para que pase a ser "hoy" de
+// verdad después de medianoche con la app abierta.
+const maxDay = computed(() => {
+  void clock.value
+  return todayDateOnlyString()
+})
+
 function onPickDay(event: Event) {
-  const picked = (event.target as HTMLInputElement).value
+  const input = event.target as HTMLInputElement
+  const picked = input.value
   const today = todayDateOnlyString()
 
-  // Vacío (se borró), el mismo día, o fuera del rango navegable: no se hace nada.
-  if (!picked || picked === props.day || picked > today) return
-  if (props.minDay && picked < props.minDay) return
+  // Vacío (se borró), el mismo día, o fuera del rango navegable: no se hace nada, y el
+  // input vuelve a mostrar el día de la pantalla (Vue no lo repinta si `day` no cambia).
+  if (!picked || picked === props.day || picked > today || (props.minDay && picked < props.minDay)) {
+    input.value = props.day
+    return
+  }
 
   feedback.tap()
   direction.value = picked > props.day ? 1 : -1
@@ -262,7 +279,7 @@ watch(
           <path d="M15 18l-6-6 6-6" />
         </svg>
       </button>
-      <h2 class="group relative h-5 min-w-0 flex-1 overflow-hidden font-display text-sm font-bold">
+      <h2 class="group relative h-8 min-w-0 flex-1 overflow-hidden rounded-lg font-display text-sm font-bold focus-within:ring-2 focus-within:ring-brand">
         <Transition :name="direction === 1 ? 'day-forward' : 'day-back'">
           <span :key="title" class="absolute inset-0 flex items-center justify-center gap-1.5 px-1">
             <span class="truncate">{{ title }}</span>
@@ -291,7 +308,7 @@ watch(
           class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           :value="day"
           :min="minDay"
-          :max="todayDateOnlyString()"
+          :max="maxDay"
           :aria-label="t('dashboard.rhythm.pickDay')"
           @click="openPicker"
           @change="onPickDay"

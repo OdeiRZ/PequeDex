@@ -531,6 +531,8 @@ interface BabiesState {
 // say), not just a same-slot overwrite - a plain `findIndex` +
 // splice-in-place would leave it sorted wrong until the dashboard's own
 // 5s poll caught up.
+let dayTimelineRequestId = 0
+
 function upsertTimelineEntry(timeline: TimelineEntry[], entry: TimelineEntry): TimelineEntry[] {
   const withoutExisting = timeline.filter(
     (existing) => !(existing.type === entry.type && existing.data.id === entry.data.id),
@@ -1073,10 +1075,18 @@ export const useBabiesStore = defineStore('babies', {
         return
       }
 
-      const { data } = await apiClient.get(`/babies/${this.current.id}/timeline`, {
+      // Solo cuenta la última petición: con el selector de fecha se puede saltar de un
+      // día a otro antes de que llegue la primera respuesta, y la lenta no debe pisar a la
+      // buena. Tampoco si mientras tanto se cambió de bebé.
+      const requestId = ++dayTimelineRequestId
+      const babyId = this.current.id
+      const { data } = await apiClient.get(`/babies/${babyId}/timeline`, {
         params: { date },
       })
-      this.dayTimeline = withPendingUpdates(data.data, this.offlineUpdates, this.current.id)
+      if (requestId !== dayTimelineRequestId || this.current?.id !== babyId) {
+        return
+      }
+      this.dayTimeline = withPendingUpdates(data.data, this.offlineUpdates, babyId)
     },
 
     // The POST/PUT response is already the full created/updated record -

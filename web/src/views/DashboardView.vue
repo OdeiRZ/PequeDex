@@ -246,22 +246,30 @@ watch(
   },
 )
 
+// Un solo sitio para cambiar de día (flechas y selector): fija el día y, si no es hoy,
+// trae su historial. Si la petición falla (sin conexión, Render despertando) no se
+// propaga: la tarjeta se queda con el día elegido y el siguiente cambio lo reintenta.
+async function goToRhythmDay(day: string) {
+  rhythmDate.value = day
+  if (isRhythmToday.value) return
+
+  try {
+    await babies.fetchDayTimeline(day)
+  } catch {
+    // Sin datos de ese día todavía; no hay nada más que hacer aquí.
+  }
+}
+
 async function onRhythmPrevDay() {
   if (isRhythmBirthDay.value) return
 
-  rhythmDate.value = addDays(rhythmDate.value, -1)
-  if (!isRhythmToday.value) {
-    await babies.fetchDayTimeline(rhythmDate.value)
-  }
+  await goToRhythmDay(addDays(rhythmDate.value, -1))
 }
 
 async function onRhythmNextDay() {
   if (isRhythmToday.value) return
 
-  rhythmDate.value = addDays(rhythmDate.value, 1)
-  if (!isRhythmToday.value) {
-    await babies.fetchDayTimeline(rhythmDate.value)
-  }
+  await goToRhythmDay(addDays(rhythmDate.value, 1))
 }
 
 // Salto directo a un día desde el selector de fecha de "Ritmo". Se vuelve a
@@ -271,10 +279,7 @@ async function onRhythmSelectDay(day: string) {
   const birth = babies.current?.birth_date
   if (day > todayDateOnlyString() || (birth && day < birth)) return
 
-  rhythmDate.value = day
-  if (!isRhythmToday.value) {
-    await babies.fetchDayTimeline(day)
-  }
+  await goToRhythmDay(day)
 }
 
 // Also the retry action below - without a try/catch here, a failed

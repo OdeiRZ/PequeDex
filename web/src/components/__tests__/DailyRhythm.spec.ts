@@ -129,5 +129,14 @@ describe('DailyRhythm', () => {
 
       expect(wrapper.emitted('select')).toBeUndefined()
     })
+
+    it('puts the input back on the shown day when it rejects the value', async () => {
+      const wrapper = mountRhythm([], true, { minDay: '2026-09-01' })
+      const input = wrapper.find('[data-testid="rhythm-day-picker"]')
+
+      await input.setValue('2026-08-31')
+
+      expect((input.element as HTMLInputElement).value).toBe('2026-10-20')
+    })
   })
 })

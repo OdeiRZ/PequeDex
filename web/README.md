@@ -1018,7 +1018,7 @@ verse bien en una captura:
   "hoy") para navegar a días anteriores, y un **selector de fecha**: el
   título del día, con un icono de calendario al lado para que se vea que
   es pulsable (decorativo, `aria-hidden`; el nombre accesible lo lleva el
-  input), es un botón que abre el calendario del navegador (un
+  input), abre el calendario del navegador (un
   `<input type="date">` transparente encima del título, igual que los
   demás selectores de fecha de la app; el toque lo abre solo en el móvil
   y `showPicker()` en el escritorio), con `min` en el nacimiento del bebé

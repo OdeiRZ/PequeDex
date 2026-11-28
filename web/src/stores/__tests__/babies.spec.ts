@@ -831,6 +831,24 @@ describe('useBabiesStore', () => {
     expect(store.timeline[0]?.pending).toBe(store.offlineQueue[0]?.clientUuid)
   })
 
+  it('keeps the last requested day when an earlier day answers later', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: { data: baby } })
+    const store = useBabiesStore()
+    await store.create({})
+    const entry = (at: string) => ({ type: 'feed', at, data: { id: 1 } }) as never
+    let answerFirst: (value: unknown) => void = () => {}
+    vi.mocked(apiClient.get)
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({ data: { data: [entry('2026-10-02T10:00:00Z')] } })
+
+    const first = store.fetchDayTimeline('2026-09-15')
+    await store.fetchDayTimeline('2026-10-02')
+    answerFirst({ data: { data: [entry('2026-09-15T10:00:00Z')] } })
+    await first
+
+    expect(store.dayTimeline.map((e) => e.at)).toEqual(['2026-10-02T10:00:00Z'])
+  })
+
   it('folds an updated feed into dayTimeline too, not just timeline', async () => {
     // Real bug found live: editing/deleting an entry several days back
     // only patched `timeline` (always "today"), so a past day's visible

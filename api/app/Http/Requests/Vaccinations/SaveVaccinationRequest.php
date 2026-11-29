@@ -26,7 +26,7 @@ class SaveVaccinationRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'due_date' => ['nullable', 'date'],
             'given_at' => ['nullable', 'date', 'before_or_equal:tomorrow', ...$this->notBeforeBirthRule()],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 

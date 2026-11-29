@@ -13,9 +13,38 @@ it('updates the name and email', function () {
     $this->putJson('/api/user', [
         'name' => 'Nuevo nombre',
         'email' => 'nuevo@example.com',
+        'current_password' => 'password',
     ])->assertOk()->assertJsonPath('email', 'nuevo@example.com');
 
     expect($user->refresh()->name)->toBe('Nuevo nombre');
+});
+
+it('asks for the current password to change the email, but not to change only the name', function () {
+    $user = actingAsUser();
+
+    $this->putJson('/api/user', ['name' => 'Otro', 'email' => 'nuevo@example.com'])
+        ->assertUnprocessable()->assertJsonValidationErrors('current_password');
+    $this->putJson('/api/user', ['name' => 'Otro', 'email' => 'nuevo@example.com', 'current_password' => 'mal'])
+        ->assertUnprocessable()->assertJsonValidationErrors('current_password');
+    $this->putJson('/api/user', ['name' => 'Solo nombre', 'email' => $user->email])->assertOk();
+});
+
+it('marks the new email as unverified after changing it', function () {
+    $user = actingAsUser();
+    $user->forceFill(['email_verified_at' => now()])->save();
+
+    $this->putJson('/api/user', ['name' => 'Odei', 'email' => 'otro@example.com', 'current_password' => 'password'])->assertOk();
+
+    expect($user->refresh()->email_verified_at)->toBeNull();
+});
+
+it('keeps emails in lowercase and logs in regardless of the case typed', function () {
+    $user = User::factory()->create(['email' => 'ana@example.com', 'password' => bcrypt('secreto123')]);
+
+    $this->postJson('/api/login', ['email' => '  ANA@Example.com ', 'password' => 'secreto123'])
+        ->assertOk()->assertJsonPath('user.id', $user->id);
+    $this->postJson('/api/register', ['name' => 'Otra', 'email' => 'Ana@Example.com', 'password' => 'secreto123', 'password_confirmation' => 'secreto123'])
+        ->assertUnprocessable()->assertJsonValidationErrors('email');
 });
 
 it('rejects an email already used by another user', function () {

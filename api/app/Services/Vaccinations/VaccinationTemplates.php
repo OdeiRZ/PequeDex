@@ -5,6 +5,8 @@ namespace App\Services\Vaccinations;
 use App\Enums\Region;
 use App\Models\Baby;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Las plantillas de vacunas son datos, no código: un fichero por
@@ -67,14 +69,19 @@ class VaccinationTemplates
             if (in_array($item['code'], $existing, true)) {
                 continue;
             }
-            $baby->vaccinations()->create([
-                'code' => $item['code'],
-                'name' => $item['name'],
-                'age_label' => $item['age_label'],
-                'due_date' => $birth?->addMonthsNoOverflow($item['months'])->toDateString(),
-                'optional' => $item['optional'] ?? false,
-                'notes' => $item['notes'] ?? null,
-            ]);
+            try {
+                // Propia transacción: en PostgreSQL un error de clave única aborta la actual.
+                DB::transaction(fn () => $baby->vaccinations()->create([
+                    'code' => $item['code'],
+                    'name' => $item['name'],
+                    'age_label' => $item['age_label'],
+                    'due_date' => $birth?->addMonthsNoOverflow($item['months'])->toDateString(),
+                    'optional' => $item['optional'] ?? false,
+                    'notes' => $item['notes'] ?? null,
+                ]));
+            } catch (UniqueConstraintViolationException) {
+                // Otra petición simultánea ya la creó (unique baby_id + code): nada que hacer.
+            }
         }
     }
 
@@ -85,12 +92,15 @@ class VaccinationTemplates
      */
     public static function regenerateFor(Baby $baby): void
     {
-        $baby->vaccinations()
-            ->whereNotNull('code')
-            ->whereNull('given_at')
-            ->where('edited', false)
-            ->delete();
-        self::generateFor($baby);
+        // Atómico: un fallo entre el borrado y la regeneración dejaba al bebé sin vacunas.
+        DB::transaction(function () use ($baby) {
+            $baby->vaccinations()
+                ->whereNotNull('code')
+                ->whereNull('given_at')
+                ->where('edited', false)
+                ->delete();
+            self::generateFor($baby);
+        });
     }
 
     /**

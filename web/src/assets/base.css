@@ -132,23 +132,23 @@
  * specific than the neutral rule it's overriding.
  */
 :root[data-sex='nina'] {
-  --brand: #c1557a;
+  --brand: #ad4c6d;
   --brand-text: #97425f;
   --brand-teal: #8a5a96;
-  --focus: #c1557a;
+  --focus: #ad4c6d;
 }
 
 :root[data-sex='nino'] {
-  --brand: #3f7ea6;
+  --brand: #387195;
   --brand-text: #326483;
-  --brand-teal: #5b8f6d;
-  --focus: #3f7ea6;
+  --brand-teal: #4d795d;
+  --focus: #387195;
 }
 
 :root[data-sex='combo'] {
   --brand: #806890;
   --brand-text: #6b5778;
-  --brand-teal: #c1557a;
+  --brand-teal: #ad4c6d;
   --focus: #806890;
 }
 

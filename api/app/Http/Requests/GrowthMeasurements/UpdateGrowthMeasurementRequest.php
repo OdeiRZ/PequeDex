@@ -20,10 +20,10 @@ class UpdateGrowthMeasurementRequest extends FormRequest
     {
         return [
             'measured_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule()],
-            'weight_grams' => ['required_without_all:height_cm,head_circumference_cm', 'nullable', 'integer', 'min:1'],
-            'height_cm' => ['required_without_all:weight_grams,head_circumference_cm', 'nullable', 'numeric', 'min:1'],
-            'head_circumference_cm' => ['required_without_all:weight_grams,height_cm', 'nullable', 'numeric', 'min:1'],
-            'notes' => ['nullable', 'string'],
+            'weight_grams' => ['required_without_all:height_cm,head_circumference_cm', 'nullable', 'integer', 'min:1', 'max:30000'],
+            'height_cm' => ['required_without_all:weight_grams,head_circumference_cm', 'nullable', 'numeric', 'min:1', 'max:150'],
+            'head_circumference_cm' => ['required_without_all:weight_grams,height_cm', 'nullable', 'numeric', 'min:1', 'max:80'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 

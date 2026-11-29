@@ -60,6 +60,13 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(300)
             ->by('api|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
+        // Login: por IP y además por email, para que cambiar la IP (o falsear la cabecera)
+        // no permita probar contraseñas de una misma cuenta sin límite.
+        RateLimiter::for('login', fn (Request $request) => [
+            Limit::perMinute(6)->by('login-ip|'.$request->ip()),
+            Limit::perMinute(10)->by('login-email|'.mb_strtolower((string) $request->input('email'))),
+        ]);
+
         // Generar un PDF gasta mucha CPU en una instancia pequeña.
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(10)
             ->by('exports|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));

@@ -44,7 +44,7 @@ it('rejects a started_at before the baby was born', function () {
     $baby = Baby::factory()->create(['birth_date' => '2026-08-30']);
     $baby->users()->attach($user);
 
-    $this->postJson("/api/babies/{$baby->id}/sleeps", ['started_at' => '2026-08-29 23:00:00'])
+    $this->postJson("/api/babies/{$baby->id}/sleeps", ['started_at' => '2026-08-28 23:00:00'])
         ->assertUnprocessable()->assertJsonValidationErrors('started_at');
 });
 

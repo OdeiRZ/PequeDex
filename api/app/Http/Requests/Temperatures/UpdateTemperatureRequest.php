@@ -18,7 +18,7 @@ class UpdateTemperatureRequest extends FormRequest
      */
     public function rules(): array
     {
-        return StoreTemperatureRequest::temperatureRules($this->notBeforeBirthRule());
+        return StoreTemperatureRequest::temperatureRules($this->notBeforeBirthRule(true));
     }
 
     /**

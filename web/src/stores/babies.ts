@@ -9,7 +9,7 @@ import type { PendingWrite } from '@/lib/pendingWrites'
 import { usePendingWritesStore } from './pendingWrites'
 import {
   endpointFor,
-  isNetworkError,
+  isRetryableError,
   loadQueue,
   loadUpdates,
   newClientUuid,
@@ -1086,7 +1086,12 @@ export const useBabiesStore = defineStore('babies', {
       if (requestId !== dayTimelineRequestId || this.current?.id !== babyId) {
         return
       }
-      this.dayTimeline = withPendingUpdates(data.data, this.offlineUpdates, babyId)
+      // Lo aún sin enviar también se ve al repasar un día (la vista lo recorta a ese día).
+      this.dayTimeline = withPendingUpdates(
+        withPendingEntries(data.data, this.offlineQueue, babyId),
+        this.offlineUpdates,
+        babyId,
+      )
     },
 
     // The POST/PUT response is already the full created/updated record -
@@ -1227,8 +1232,7 @@ export const useBabiesStore = defineStore('babies', {
       const request = { timeout: FLUSH_REQUEST_TIMEOUT_MS, signal: controller.signal }
       // Cortar una petición no es un rechazo del servidor: el registro sigue en
       // la cola y se reenvía (es seguro, ver FLUSH_REQUEST_TIMEOUT_MS).
-      const isUnreachable = (error: unknown) =>
-        isNetworkError(error) || (error as { code?: string }).code === 'ERR_CANCELED'
+      const isUnreachable = isRetryableError
 
       let offline = false
       for (let pass = 0; pass < MAX_FLUSH_PASSES && !offline; pass++) {

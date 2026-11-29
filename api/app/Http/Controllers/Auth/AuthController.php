@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -64,9 +65,13 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request): JsonResponse
     {
-        $user = User::where('email', $request->validated('email'))->first();
+        $user = User::whereRaw('lower(email) = ?', [$request->validated('email')])->first();
 
-        if (! $user || ! Hash::check($request->validated('password'), $user->password)) {
+        // Con un email que no existe también se calcula un hash: si no, la respuesta
+        // llega antes y el tiempo delata qué emails están registrados.
+        $hash = $user === null ? Hash::make(Str::random(32)) : $user->password;
+
+        if (! Hash::check($request->validated('password'), $hash) || ! $user) {
             throw ValidationException::withMessages([
                 'email' => [__('auth.failed')],
             ]);

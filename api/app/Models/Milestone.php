@@ -99,6 +99,20 @@ class Milestone extends Model
      *
      * @return BelongsToMany<User, $this>
      */
+    /**
+     * Carga quién ha dado "me gusta" mostrando solo lo que la app necesita (id, nombre y
+     * avatar): antes cada hito serializaba el usuario entero (email, ajustes...).
+     */
+    public function loadLikers(): static
+    {
+        $this->load('likedBy.avatarRecord');
+        foreach ($this->likedBy as $user) {
+            $user->setVisible(['id', 'name', 'avatar']);
+        }
+
+        return $this;
+    }
+
     public function likedBy(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'milestone_likes')->withTimestamps();

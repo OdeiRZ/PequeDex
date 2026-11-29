@@ -84,6 +84,8 @@ class TimelineController extends Controller
 
     private function entries(Request $request, Baby $baby): JsonResponse
     {
+        $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
+
         $date = $request->query('date');
 
         if ($date) {

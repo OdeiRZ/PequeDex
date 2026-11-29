@@ -22,9 +22,9 @@ class StoreSleepRequest extends FormRequest
             // Identificador generado en el móvil para el registro sin
             // conexión (ver App\Http\Controllers\Concerns\CreatesIdempotently).
             'client_uuid' => ['nullable', 'uuid'],
-            'started_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule()],
+            'started_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule(true)],
             'ended_at' => ['nullable', 'date', 'after:started_at', 'before_or_equal:'.now()->addMinute()->toDateTimeString()],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 

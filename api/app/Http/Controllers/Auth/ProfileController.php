@@ -36,10 +36,22 @@ class ProfileController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $user->update([
+        $emailChanged = $request->validated('email') !== mb_strtolower($user->email);
+
+        $user->forceFill([
             'name' => $request->validated('name'),
             'email' => $request->validated('email'),
-        ]);
+            // El email nuevo no está confirmado: se vuelve a verificar.
+            ...($emailChanged ? ['email_verified_at' => null] : []),
+        ])->save();
+
+        if ($emailChanged && config('auth.require_email_verification')) {
+            try {
+                $user->sendEmailVerificationNotification();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         return response()->json($user);
     }

@@ -37,6 +37,12 @@ const { t, locale } = useI18n()
 
 const profileName = ref('')
 const profileEmail = ref('')
+// Cambiar el email pide la contraseña actual (si no, un token robado bastaría para quedarse
+// con la cuenta): el campo solo aparece cuando el email escrito es otro.
+const profileCurrentPassword = ref('')
+const emailChanged = computed(
+  () => profileEmail.value.trim().toLowerCase() !== (auth.user?.email ?? '').toLowerCase(),
+)
 const savingProfile = ref(false)
 
 // No quick toggle in the header anymore (freed up nav space) - a caregiver
@@ -86,7 +92,12 @@ async function onSubmitProfile() {
   savingProfile.value = true
 
   try {
-    await auth.updateProfile({ name: profileName.value, email: profileEmail.value })
+    await auth.updateProfile({
+      name: profileName.value,
+      email: profileEmail.value,
+      ...(emailChanged.value ? { current_password: profileCurrentPassword.value } : {}),
+    })
+    profileCurrentPassword.value = ''
     toast.show(t('profile.toastSaved'))
     justSavedProfile.value = true
     clearTimeout(justSavedProfileTimer)
@@ -667,6 +678,19 @@ watch(
           type="email"
           required
           autocomplete="email"
+          class="field-input"
+        />
+      </div>
+      <div v-if="emailChanged">
+        <label for="profile-email-password" class="field-label">{{
+          t('profile.currentPassword')
+        }}</label>
+        <input
+          id="profile-email-password"
+          v-model="profileCurrentPassword"
+          type="password"
+          required
+          autocomplete="current-password"
           class="field-input"
         />
       </div>

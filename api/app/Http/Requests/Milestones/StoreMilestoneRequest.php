@@ -24,7 +24,7 @@ class StoreMilestoneRequest extends FormRequest
             'achieved_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule()],
             'title' => ['required', 'string', 'max:255'],
             'category' => ['nullable', Rule::enum(MilestoneCategory::class)],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:2000'],
             // No external source for a baby's own photo (unlike e.g.
             // LudoDex's BGG-sourced game covers) - a real upload, not a
             // pasted URL. 8MB covers a real phone photo without letting a

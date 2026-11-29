@@ -73,7 +73,7 @@ it('rejects a measured_at before the baby was born', function () {
     $baby->users()->attach($user);
 
     $this->postJson("/api/babies/{$baby->id}/temperatures", [
-        'measured_at' => '2026-08-29 23:00:00',
+        'measured_at' => '2026-08-28 23:00:00',
         'celsius' => 37,
     ])->assertUnprocessable()->assertJsonValidationErrors('measured_at');
 });

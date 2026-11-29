@@ -21,7 +21,7 @@ class StoreTemperatureRequest extends FormRequest
     public function rules(): array
     {
         return [
-            ...self::temperatureRules($this->notBeforeBirthRule()),
+            ...self::temperatureRules($this->notBeforeBirthRule(true)),
             // Identificador generado en el móvil para el registro sin
             // conexión (ver App\Http\Controllers\Concerns\CreatesIdempotently).
             'client_uuid' => ['nullable', 'uuid'],
@@ -42,7 +42,7 @@ class StoreTemperatureRequest extends FormRequest
             'measured_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$notBeforeBirth],
             'celsius' => ['required', 'numeric', 'between:34,43'],
             'method' => ['nullable', Rule::enum(TemperatureMethod::class)],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 

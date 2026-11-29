@@ -180,6 +180,19 @@ export function isNetworkError(error: unknown): boolean {
   return e.isAxiosError === true && e.response === undefined && e.code !== 'ERR_CANCELED'
 }
 
+/** Un fallo que NO es un rechazo del servidor sobre el contenido: sin red, petición
+ * cortada, sesión caducada (401), tiempo agotado (408), límite de peticiones (429) o un
+ * error del servidor (5xx, a menudo pasajero). El registro se conserva en la cola y se
+ * reenvía; solo un 4xx de validación (400, 404, 409, 410, 413, 422...) lo descarta. */
+export function isRetryableError(error: unknown): boolean {
+  if (isNetworkError(error) || (error as { code?: string } | null)?.code === 'ERR_CANCELED')
+    return true
+  const status = (error as { response?: { status?: number } } | null)?.response?.status
+  return (
+    status !== undefined && (status === 401 || status === 408 || status === 429 || status >= 500)
+  )
+}
+
 /** La entrada provisional de la línea temporal para un registro en cola,
  * con la misma forma que la que devolvería el servidor. */
 export function pendingEntry(log: QueuedLog): TimelineEntry {

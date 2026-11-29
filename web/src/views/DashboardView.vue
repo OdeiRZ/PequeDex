@@ -584,14 +584,14 @@ function openSheet(sheet: Exclude<Sheet, null>) {
     temperatureMeasuredAt.value = nowForInput()
     editingTemperatureId.value = null
   } else if (sheet === 'growth') {
-    growthMeasuredAt.value = new Date().toISOString().slice(0, 10)
+    growthMeasuredAt.value = todayDateOnlyString()
     growthWeightKg.value = ''
     growthHeightCm.value = ''
     growthHeadCircumferenceCm.value = ''
     growthError.value = null
     editingGrowthId.value = null
   } else if (sheet === 'milestone') {
-    milestoneAchievedAt.value = new Date().toISOString().slice(0, 10)
+    milestoneAchievedAt.value = todayDateOnlyString()
     milestoneCategory.value = null
     milestoneTitle.value = ''
     milestoneDescription.value = ''

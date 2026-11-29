@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class MilestoneController extends Controller
 {
@@ -22,7 +23,7 @@ class MilestoneController extends Controller
         $this->authorize('view', $baby);
 
         return response()->json([
-            'data' => $baby->milestones()->with('likedBy.avatarRecord')->orderByDesc('achieved_at')->get(),
+            'data' => $baby->milestones()->orderByDesc('achieved_at')->get()->each->loadLikers(),
         ]);
     }
 
@@ -44,7 +45,7 @@ class MilestoneController extends Controller
                 : null,
         ]);
 
-        return response()->json(['data' => $milestone->load('likedBy.avatarRecord')], 201);
+        return response()->json(['data' => $milestone->loadLikers()], 201);
     }
 
     public function update(UpdateMilestoneRequest $request, Baby $baby, int $milestone, PhotoProcessor $processor): JsonResponse
@@ -58,17 +59,26 @@ class MilestoneController extends Controller
             'description' => $request->validated('description'),
         ];
 
+        $oldPhoto = $milestoneModel->photo_path;
+        $replaced = false;
+
+        // Primero se sube la nueva y se guarda el hito; la foto vieja se borra al final: si
+        // algo fallaba entre medias, el hito se quedaba apuntando a un fichero inexistente.
         if ($request->hasFile('photo')) {
-            $this->deleteExistingPhoto($milestoneModel);
             $attributes['photo_path'] = $this->storePhoto($request->file('photo'), $baby, $processor);
+            $replaced = true;
         } elseif ($request->boolean('remove_photo')) {
-            $this->deleteExistingPhoto($milestoneModel);
             $attributes['photo_path'] = null;
+            $replaced = true;
         }
 
         $milestoneModel->update($attributes);
 
-        return response()->json(['data' => $milestoneModel->load('likedBy.avatarRecord')]);
+        if ($replaced && $oldPhoto) {
+            Storage::disk(config('filesystems.milestones_disk'))->delete($oldPhoto);
+        }
+
+        return response()->json(['data' => $milestoneModel->loadLikers()]);
     }
 
     public function destroy(Baby $baby, int $milestone): JsonResponse
@@ -111,13 +121,14 @@ class MilestoneController extends Controller
             }
         }
 
-        return response()->json(['data' => $milestoneModel->load('likedBy.avatarRecord')]);
+        return response()->json(['data' => $milestoneModel->loadLikers()]);
     }
 
     /**
      * Guarda la foto reducida (PhotoProcessor: WebP de 1600 px como
-     * máximo, ~150-400 KB en vez de los megas de una foto de móvil). Si
-     * no se pudo procesar, se guarda el original como antes.
+     * máximo, ~150-400 KB en vez de los megas de una foto de móvil). Si no se
+     * puede procesar se rechaza: guardar el original dejaba sus metadatos (EXIF,
+     * con la ubicación) y hasta 8 MB sin reducir.
      */
     private function storePhoto(UploadedFile $photo, Baby $baby, PhotoProcessor $processor): string
     {
@@ -125,7 +136,7 @@ class MilestoneController extends Controller
         $webp = $processor->process($photo);
 
         if ($webp === null) {
-            return (string) $photo->store("milestones/{$baby->id}", $disk);
+            throw ValidationException::withMessages(['photo' => [__('No se pudo procesar la imagen. Prueba con otra foto.')]]);
         }
 
         $path = "milestones/{$baby->id}/".Str::uuid().'.webp';

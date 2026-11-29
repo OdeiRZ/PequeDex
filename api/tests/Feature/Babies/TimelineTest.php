@@ -81,3 +81,12 @@ it('includes a sleep from the day before that spans into the requested day', fun
 
     expect($response->json('data.*.data.id'))->toContain($overnightSleep->id);
 });
+
+it('rejects a malformed date with a 422 instead of a 500', function () {
+    $user = actingAsUser();
+    $baby = babyFor($user);
+
+    $this->getJson("/api/babies/{$baby->id}/timeline?date=basura")
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('date');
+});

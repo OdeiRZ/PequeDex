@@ -102,8 +102,32 @@ it('rejects a started_at before the baby was born', function () {
     $this->postJson("/api/babies/{$baby->id}/feeds", [
         'type' => 'biberon',
         'amount_ml' => 100,
-        'started_at' => '2026-08-29 23:00:00',
+        'started_at' => '2026-08-28 23:00:00',
     ])->assertUnprocessable()->assertJsonValidationErrors('started_at');
+});
+
+it('accepts a log from just after local midnight on the birth day, which is still the day before in UTC', function () {
+    $user = actingAsUser();
+    $baby = Baby::factory()->create(['birth_date' => '2026-08-30']);
+    $baby->users()->attach($user);
+
+    $this->postJson("/api/babies/{$baby->id}/feeds", [
+        'type' => 'biberon',
+        'amount_ml' => 100,
+        'started_at' => '2026-08-29T22:45:00Z',
+    ])->assertCreated();
+});
+
+it('rejects an absurd amount_ml and overlong notes instead of failing with a 500', function () {
+    $user = actingAsUser();
+    $baby = babyFor($user);
+
+    $this->postJson("/api/babies/{$baby->id}/feeds", [
+        'type' => 'biberon',
+        'amount_ml' => 99999999999,
+        'notes' => str_repeat('a', 2001),
+        'started_at' => '2026-08-30 10:00:00',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['amount_ml', 'notes']);
 });
 
 it('accepts a started_at right on the birth date itself', function () {

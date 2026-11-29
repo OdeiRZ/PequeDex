@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { isNetworkError } from '@/lib/offlineQueue'
+import { isRetryableError } from '@/lib/offlineQueue'
 import { loadWrites, saveWrites, upsertWrite, type PendingWrite } from '@/lib/pendingWrites'
 
 /** Lo que espera un cambio antes de darlo por "guardado en el móvil" y seguir:
@@ -33,9 +33,7 @@ function timer(ms: number): { done: Promise<void>; cancel: () => void } {
   return { done, cancel: () => clearTimeout(handle) }
 }
 
-function isUnreachable(error: unknown): boolean {
-  return isNetworkError(error) || (error as { code?: string }).code === 'ERR_CANCELED'
-}
+const isUnreachable = isRetryableError
 
 export const usePendingWritesStore = defineStore('pendingWrites', {
   state: () => ({

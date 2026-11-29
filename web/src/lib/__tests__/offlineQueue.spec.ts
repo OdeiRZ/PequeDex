@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   endpointFor,
   isNetworkError,
+  isRetryableError,
   loadQueue,
   pendingEntry,
   saveQueue,
@@ -82,5 +83,22 @@ describe('pending entries', () => {
   it('builds the endpoint for each type', () => {
     expect(endpointFor({ babyId: 7, type: 'diaper_change' })).toBe('/babies/7/diaper-changes')
     expect(endpointFor({ babyId: 7, type: 'temperature' })).toBe('/babies/7/temperatures')
+  })
+})
+
+describe('isRetryableError', () => {
+  const http = (status: number) => ({ isAxiosError: true, response: { status } })
+
+  it.each([401, 408, 429, 500, 503, 504])('keeps the log for a %i', (status) => {
+    expect(isRetryableError(http(status))).toBe(true)
+  })
+
+  it.each([400, 404, 409, 410, 413, 422])('discards the log for a %i', (status) => {
+    expect(isRetryableError(http(status))).toBe(false)
+  })
+
+  it('keeps the log when there is no network or the request was cut', () => {
+    expect(isRetryableError({ isAxiosError: true, code: 'ERR_NETWORK' })).toBe(true)
+    expect(isRetryableError({ code: 'ERR_CANCELED' })).toBe(true)
   })
 })

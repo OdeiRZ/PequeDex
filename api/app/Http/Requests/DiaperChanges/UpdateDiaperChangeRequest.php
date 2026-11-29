@@ -23,11 +23,11 @@ class UpdateDiaperChangeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'changed_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule()],
+            'changed_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule(true)],
             'type' => ['required', Rule::enum(DiaperType::class)],
             'residue_color' => ['nullable', 'prohibited_if:type,'.DiaperType::Mojado->value, Rule::enum(DiaperResidueColor::class)],
             'size' => ['nullable', Rule::enum(DiaperSize::class)],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 

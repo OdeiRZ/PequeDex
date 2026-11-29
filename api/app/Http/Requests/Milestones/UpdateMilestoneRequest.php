@@ -24,7 +24,7 @@ class UpdateMilestoneRequest extends FormRequest
             'achieved_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule()],
             'title' => ['required', 'string', 'max:255'],
             'category' => ['nullable', Rule::enum(MilestoneCategory::class)],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:2000'],
             'photo' => ['nullable', 'image', 'max:8192'],
             // Explicit removal, distinct from "no new file chosen" (which
             // leaves the existing photo untouched) - a plain multipart

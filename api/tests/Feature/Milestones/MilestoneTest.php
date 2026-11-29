@@ -245,3 +245,14 @@ it('rejects liking a milestone for a baby the user is not linked to', function (
 
     $this->postJson("/api/babies/{$baby->id}/milestones/{$milestone->id}/like")->assertForbidden();
 });
+
+it('exposes only id, name and avatar of whoever liked a milestone', function () {
+    $user = actingAsUser();
+    $baby = babyForMilestoneTest($user);
+    $milestone = Milestone::factory()->for($baby)->create(['user_id' => $user->id]);
+    $milestone->likedBy()->attach($user->id);
+
+    $liker = $this->getJson("/api/babies/{$baby->id}/milestones")->assertOk()->json('data.0.liked_by.0');
+
+    expect(array_keys($liker))->toEqualCanonicalizing(['id', 'name', 'avatar']);
+});

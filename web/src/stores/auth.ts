@@ -71,6 +71,8 @@ interface LoginPayload {
 interface UpdateProfilePayload {
   name: string
   email: string
+  /** Obligatoria solo si cambia el email. */
+  current_password?: string
 }
 
 interface UpdatePasswordPayload {

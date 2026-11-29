@@ -29,8 +29,6 @@ const emit = defineEmits<{ prev: []; next: []; select: [day: string] }>()
 const { t } = useI18n()
 const feedback = useFeedback()
 
-const DAY_MS = 86_400_000
-
 interface RhythmTick {
   left: number
   time: string
@@ -101,7 +99,8 @@ const dayInput = ref<HTMLInputElement | null>(null)
 function openPicker() {
   const input = dayInput.value
   if (!input || typeof input.showPicker !== 'function') return
-  if (typeof window.matchMedia === 'function' && !window.matchMedia('(pointer: fine)').matches) return
+  if (typeof window.matchMedia === 'function' && !window.matchMedia('(pointer: fine)').matches)
+    return
 
   try {
     input.showPicker()
@@ -124,7 +123,12 @@ function onPickDay(event: Event) {
 
   // Vacío (se borró), el mismo día, o fuera del rango navegable: no se hace nada, y el
   // input vuelve a mostrar el día de la pantalla (Vue no lo repinta si `day` no cambia).
-  if (!picked || picked === props.day || picked > today || (props.minDay && picked < props.minDay)) {
+  if (
+    !picked ||
+    picked === props.day ||
+    picked > today ||
+    (props.minDay && picked < props.minDay)
+  ) {
     input.value = props.day
     return
   }
@@ -148,7 +152,8 @@ const rhythm = computed<RhythmData>(() => {
 
   const toPercent = (date: Date): number => {
     const clamped = Math.min(end.getTime(), Math.max(start.getTime(), date.getTime()))
-    return ((clamped - start.getTime()) / DAY_MS) * 100
+    // El día real (23/25 h en los cambios de hora), no 24 h fijas.
+    return ((clamped - start.getTime()) / (end.getTime() + 1 - start.getTime())) * 100
   }
 
   const toTime = (date: Date): string =>
@@ -279,7 +284,9 @@ watch(
           <path d="M15 18l-6-6 6-6" />
         </svg>
       </button>
-      <h2 class="group relative h-8 min-w-0 flex-1 overflow-hidden rounded-lg font-display text-sm font-bold focus-within:ring-2 focus-within:ring-brand">
+      <h2
+        class="group relative h-8 min-w-0 flex-1 overflow-hidden rounded-lg font-display text-sm font-bold focus-within:ring-2 focus-within:ring-brand"
+      >
         <Transition :name="direction === 1 ? 'day-forward' : 'day-back'">
           <span :key="title" class="absolute inset-0 flex items-center justify-center gap-1.5 px-1">
             <span class="truncate">{{ title }}</span>

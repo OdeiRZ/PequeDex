@@ -29,7 +29,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
-Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:6,1');
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1');
 // Confirmar el email desde el enlace del correo: sin sesión (puede abrirse en otro
@@ -138,14 +138,14 @@ Route::middleware(['auth:sanctum', 'throttle:api', EnsureEmailIsVerifiedWhenRequ
     Route::put('/babies/{baby}/vitamin-d-doses', [VitaminDDoseController::class, 'upsert']);
 
     Route::get('/babies/{baby}/milestones', [MilestoneController::class, 'index']);
-    Route::post('/babies/{baby}/milestones', [MilestoneController::class, 'store']);
+    Route::post('/babies/{baby}/milestones', [MilestoneController::class, 'store'])->middleware('throttle:20,1');
     // POST, not PUT: a multipart request carrying a replacement photo file
     // needs Laravel's method-spoofing (_method=PUT in the form body) to
     // reach a PUT route at all - PHP itself never parses a PUT request's
     // multipart body into $_FILES, only POST's. Simpler to just route the
     // edit as POST directly than to rely on every client remembering to
     // spoof it.
-    Route::post('/babies/{baby}/milestones/{milestone}', [MilestoneController::class, 'update']);
+    Route::post('/babies/{baby}/milestones/{milestone}', [MilestoneController::class, 'update'])->middleware('throttle:20,1');
     Route::delete('/babies/{baby}/milestones/{milestone}', [MilestoneController::class, 'destroy']);
     Route::post('/babies/{baby}/milestones/{milestone}/like', [MilestoneController::class, 'toggleLike']);
 });

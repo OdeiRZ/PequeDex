@@ -26,7 +26,7 @@ class StoreDiaperChangeRequest extends FormRequest
             // Identificador generado en el móvil para el registro sin
             // conexión (ver App\Http\Controllers\Concerns\CreatesIdempotently).
             'client_uuid' => ['nullable', 'uuid'],
-            'changed_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule()],
+            'changed_at' => ['required', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString(), ...$this->notBeforeBirthRule(true)],
             'type' => ['required', Rule::enum(DiaperType::class)],
             // Optional even for a dirty change - not every caregiver
             // wants to note it every time - but meaningless (and
@@ -35,7 +35,7 @@ class StoreDiaperChangeRequest extends FormRequest
             // A diferencia de residue_color, no depende del tipo - la
             // talla aplica igual a mojado/sucio/ambos.
             'size' => ['nullable', Rule::enum(DiaperSize::class)],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 

@@ -62,5 +62,6 @@
     "Te hemos enviado un correo de confirmación.": "We have sent you a confirmation email.",
     "Confirma tu email para seguir usando PequeDex.": "Confirm your email to keep using PequeDex.",
     "La imagen es demasiado grande.": "The image is too large.",
-    "No se ha podido leer la imagen.": "The image could not be read."
+    "No se ha podido leer la imagen.": "The image could not be read.",
+    "No se pudo procesar la imagen. Prueba con otra foto.": "The image could not be processed. Try another photo."
 }

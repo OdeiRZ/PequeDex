@@ -7,6 +7,57 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Revisión y auditoría de noviembre de 2026
+
+- **La cola sin conexión ya no descarta registros por un fallo pasajero.**
+  Antes, cualquier respuesta del servidor que no fuera "sin red" borraba el
+  registro de la cola: un 500 al volver la conexión, un 429 o una sesión
+  caducada (401) lo perdían. Ahora solo se descarta un rechazo por contenido
+  (400, 404, 409, 410, 413, 422); con 401, 408, 429 y 5xx el registro se
+  conserva y se reenvía.
+- **Una toma de la madrugada del día de nacimiento ya no se rechaza.** La
+  fecha de nacimiento es local y la hora se envía en UTC: a las 00:45 en
+  Madrid el servidor la veía del día anterior y devolvía 422. Para tomas,
+  sueños, pañales y temperaturas se admite un día de margen.
+- **Límites en campos libres y medidas.** Notas y descripciones (2.000
+  caracteres), `amount_ml`, peso, talla y perímetro craneal tienen tope: un
+  valor desmesurado devolvía un 500 por desbordamiento de entero.
+- `/timeline?date=` valida el formato (antes, un valor inválido daba 500).
+- Symfony 7.4.23 → 7.4.24 por cinco avisos de seguridad (rutas, http-kernel y
+  correo, incluido el cambio a STARTTLS); `composer audit` vuelve a 0.
+- Ritmo: la escala usa la duración real del día (cambios de hora), una
+  respuesta lenta de otro día ya no pisa el que se ve, un fallo al cambiar de
+  día no se propaga, el selector de fecha recupera su valor si se rechaza, tiene
+  foco visible y su máximo sigue al reloj. Los valores por defecto de
+  crecimiento e hitos usan la fecha local, y un registro pendiente de enviar se
+  ve también al repasar un día.
+- **Cambiar el email pide la contraseña** y deja el email nuevo sin verificar
+  (con la verificación activa se reenvía el correo): con un token robado, si no,
+  bastaba cambiarlo y pedir "olvidé mi contraseña" para quedarse la cuenta. El
+  campo de contraseña aparece solo cuando el email escrito es otro.
+- **Emails sin distinguir mayúsculas.** Se normalizan a minúsculas al registrar,
+  entrar, recuperar y editar; el login también encuentra cuentas antiguas con
+  mayúsculas. Una migración pasa los existentes a minúsculas y crea un índice
+  único sobre `lower(email)` (si hubiera dos cuentas que solo difieren en
+  mayúsculas, no toca nada).
+- Login: límite por IP **y** por email (cambiar la IP ya no permite probar
+  contraseñas de una misma cuenta sin tope) y se calcula un hash aunque el
+  email no exista, para que el tiempo de respuesta no delate qué emails hay.
+- **"Me gusta" de los hitos:** solo se devuelve id, nombre y avatar de quien lo
+  dio (antes, el usuario entero: email y ajustes).
+- **Fotos de hitos:** se sube la nueva antes de borrar la vieja; una imagen que
+  no se puede reprocesar se rechaza (422) en vez de guardar el original con su
+  EXIF y ubicación; límite de 20 por minuto al crear o editar hitos.
+- **Vacunas:** cambiar de comunidad es atómico y `unique(baby_id, code)` evita
+  duplicados por peticiones simultáneas. `client_uuid` pasa a ser único por
+  bebé, no global (el mismo uuid en otro bebé daba 500).
+- **Contraste** de los temas claros por sexo: `--brand` y `--brand-teal`
+  oscurecidos hasta superar 4,5:1 sobre el fondo.
+- Ya existía CSP (la genera `vite.config.ts` en el build): el hallazgo de la
+  auditoría miraba solo `index.html`.
+- **Sin aplicar:** comprobar en producción `CF-Connecting-IP` (depende de cómo
+  llega el tráfico a Render; el límite por email ya cubre el caso grave).
+
 ### Selector de fecha en "Ritmo"
 
 - **Un calendario para saltar a cualquier día.** Hasta ahora, para ver un día

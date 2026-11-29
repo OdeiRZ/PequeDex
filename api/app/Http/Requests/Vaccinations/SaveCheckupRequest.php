@@ -23,7 +23,7 @@ class SaveCheckupRequest extends FormRequest
         return [
             'scheduled_at' => ['required', 'date'],
             'reason' => ['nullable', 'string', 'max:255'],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 

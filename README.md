@@ -37,6 +37,7 @@ Cloudflare Pages.
 | | |
 |---|---|
 | **Qué resuelve** | Registrar en segundos, desde el móvil y a oscuras, lo que pasa en el día de un bebé, y llevar al pediatra un resumen en PDF. |
+| **Cuenta y límites** | Cambiar el email pide la contraseña actual y lo deja sin verificar; los emails se guardan en minúsculas; notas y medidas tienen tope (2.000 caracteres, 30 kg, 150 cm...); la cola sin conexión conserva los registros ante un 401, 429 o 5xx y solo descarta los rechazos por contenido. |
 | **Tiempo real** | Varios cuidadores ven los mismos registros a la vez; sin conexión se guarda en el móvil y se sincroniza en pocos segundos al volver la red (2,9 s medidos, antes 22,4 s), y las ediciones también son locales primero. |
 | **Atajos** | Con la app instalada en Android, al mantener pulsado el icono: **+ Toma**, **+ Sueño** y **+ Pañal**, cada uno con su icono, abren directamente el registro rápido. |
 | **Stack** | Laravel 12 + Sanctum (API) · Vue 3 + Pinia + TypeScript (PWA) · PostgreSQL en Neon · Render + GitHub Pages |

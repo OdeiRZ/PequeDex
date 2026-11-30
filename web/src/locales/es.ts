@@ -428,6 +428,8 @@ export default {
       eyebrowGeneric: 'Hoy',
       ageDaysUnit: 'día | días',
       ageWeeksUnit: 'semana | semanas',
+      ageMonthsUnit: 'mes | meses',
+      ageHalfMonth: 'y medio',
       ageExtraDays: 'y {count} día | y {count} días',
       countdownToday: '¡Puede ser hoy!',
       bornOn: 'Nació el {date}',

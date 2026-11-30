@@ -3,6 +3,7 @@
 use App\Http\Controllers\Stats\StatsExportController;
 use App\Models\Baby;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 
 /**
  * The export doesn't query anything itself - it only renders whatever
@@ -644,20 +645,31 @@ it('headlines the baby age in days while under one month old', function () {
     ]);
 });
 
-it('headlines the baby age in weeks once a month has passed', function () {
+it('headlines the baby age in weeks (and days) between one and two months', function () {
     $this->travelTo(now()->setTime(12, 0));
     $user = actingAsUser();
-    $baby = Baby::factory()->create(['birth_date' => now()->subWeeks(10)->toDateString()]);
+    $baby = Baby::factory()->create(['birth_date' => now()->subWeeks(6)->subDays(2)->toDateString()]);
     $baby->users()->attach($user);
 
     $data = app(StatsExportController::class)->buildViewData($baby, validStatsPayload());
 
     expect($data['babyAge'])->toBe([
         'type' => 'born',
-        'value' => 10,
-        'unit' => 'semanas',
+        'value' => 6,
+        'unit' => 'semanas y 2 días',
         'special' => null,
     ]);
+});
+
+it('headlines the baby age in months from the second one', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-10-22')->setTime(12, 0));
+    $user = actingAsUser();
+    $baby = Baby::factory()->create(['birth_date' => '2026-08-07']);
+    $baby->users()->attach($user);
+
+    $data = app(StatsExportController::class)->buildViewData($baby, validStatsPayload());
+
+    expect($data['babyAge']['value'])->toBe(2)->and($data['babyAge']['unit'])->toBe('meses y medio');
 });
 
 it('prints the age-based sleep references sent by the phone', function () {

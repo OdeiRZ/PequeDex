@@ -427,6 +427,8 @@ export default {
       ageDaysUnit: 'day | days',
       ageExtraDays: 'and {count} day | and {count} days',
       ageWeeksUnit: 'week | weeks',
+      ageMonthsUnit: 'month | months',
+      ageHalfMonth: 'and a half',
       countdownToday: 'Could be today!',
       bornOn: 'Born on {date}',
       dueOn: 'Due date: {date}',

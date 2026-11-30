@@ -9,6 +9,8 @@ describe('getBabyAge', () => {
       days: 3,
       weeks: 0,
       underOneMonth: true,
+      months: 0,
+      halfMonth: false,
     })
   })
 
@@ -19,6 +21,8 @@ describe('getBabyAge', () => {
       days: 29,
       weeks: 4,
       underOneMonth: true,
+      months: 0,
+      halfMonth: false,
     })
   })
 
@@ -29,6 +33,8 @@ describe('getBabyAge', () => {
       days: 0,
       weeks: 0,
       underOneMonth: true,
+      months: 0,
+      halfMonth: false,
     })
   })
 
@@ -42,6 +48,29 @@ describe('getBabyAge', () => {
 
     expect(dayBefore.underOneMonth).toBe(true)
     expect(exactlyOneMonth.underOneMonth).toBe(false)
+  })
+
+  it('counts completed calendar months, with "and a half" from 15 days after each one', () => {
+    const at = (y: number, m: number, d: number) => {
+      const info = getBabyAge('2026-08-07', null, new Date(y, m, d))
+      if (info.type !== 'born') throw new Error('unreachable')
+      return `${info.months}${info.halfMonth ? '.5' : ''}`
+    }
+    expect(at(2026, 9, 6)).toBe('1.5') // 8 semanas y 4 días: aún no tiene 2 meses
+    expect(at(2026, 9, 7)).toBe('2') // cumple 2 meses el 7-oct
+    expect(at(2026, 9, 21)).toBe('2') // 14 días después
+    expect(at(2026, 9, 22)).toBe('2.5') // 15 días después
+    expect(at(2026, 10, 6)).toBe('2.5')
+    expect(at(2026, 10, 7)).toBe('3')
+  })
+
+  it('does not count 2 months at 10 weeks and 4 days when the second month was not reached in calendar terms', () => {
+    // Nacido el 31-ene: "2 meses" no llega hasta el 31-mar, aunque a 10 semanas ya haya pasado el 3-abr...
+    const early = getBabyAge('2026-01-31', null, new Date(2026, 2, 30))
+    const reached = getBabyAge('2026-01-31', null, new Date(2026, 2, 31))
+    if (early.type !== 'born' || reached.type !== 'born') throw new Error('unreachable')
+    expect(early.months).toBe(1)
+    expect(reached.months).toBe(2)
   })
 
   it('counts down to the due date when there is no birth date yet', () => {
@@ -61,6 +90,8 @@ describe('getBabyAge', () => {
       days: 3,
       weeks: 0,
       underOneMonth: true,
+      months: 0,
+      halfMonth: false,
     })
   })
 

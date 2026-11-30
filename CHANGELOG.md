@@ -7,6 +7,22 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Edad del bebé: meses desde el segundo y contador al día
+
+- **Desde el segundo mes, la edad se muestra en meses:** "2 meses", "2 meses y medio"
+  (el medio, cuando han pasado 15 días o más desde el último mes cumplido). Antes salía
+  "10 semanas y 4 días", que hacía creer que ya tenía 2 meses cuando con 8 semanas aún no
+  los tiene. El mes se cumple el mismo día del mes (como un cumpleaños), no cada 4
+  semanas. Hasta el primer mes sigue en días; entre 1 y 2 meses, en semanas y días.
+- **El contador avanza a medianoche** con la app abierta: la edad se calculaba una sola
+  vez y se quedaba en la de ayer hasta recargar.
+- **"Nació el…" y la fecha prevista salían con un día menos** en zonas con UTC negativo
+  (se interpretaba la fecha como medianoche UTC); ahora se leen como fecha local.
+- Los PDF de Estadísticas y de Contracciones muestran la misma edad que la web (antes
+  decían solo "5 semanas", sin los días).
+- Límite conocido: los PDF calculan el día con la hora del servidor, así que cerca de la
+  medianoche pueden ir un día por detrás de la web.
+
 ### Revisión y auditoría de noviembre de 2026
 
 - **La cola sin conexión ya no descarta registros por un fallo pasajero.**

@@ -1516,8 +1516,10 @@ const babySexOptions = computed(() => [
 // primeras semanas), semanas después - mismo umbral que usan las apps
 // de seguimiento reales. ---
 
+// `now` (se refresca con el sondeo) y no `new Date()` suelto: si no, el cálculo se queda en
+// la edad de ayer cuando la app sigue abierta pasada la medianoche.
 const babyAgeInfo = computed(() =>
-  getBabyAge(babies.current?.birth_date ?? null, babies.current?.due_date ?? null),
+  getBabyAge(babies.current?.birth_date ?? null, babies.current?.due_date ?? null, now.value),
 )
 
 // Covers both "no birth_date at all" and "birth_date set but still in
@@ -1548,6 +1550,16 @@ const heroHeadline = computed<HeroHeadline>(() => {
   if (info.type === 'born') {
     if (info.underOneMonth) {
       return { value: info.days, unit: t('dashboard.hero.ageDaysUnit', info.days), special: null }
+    }
+    // Desde el segundo mes: "2 meses", "2 meses y medio". Con semanas, "10 semanas y 4 días"
+    // hacía creer que ya tenía 2 meses cuando con 8 semanas aún no los tiene.
+    if (info.months >= 2) {
+      return {
+        value: info.months,
+        unit: t('dashboard.hero.ageMonthsUnit', info.months),
+        special: null,
+        extra: info.halfMonth ? t('dashboard.hero.ageHalfMonth') : null,
+      }
     }
     const extraDays = info.days % 7
     return {
@@ -1582,7 +1594,7 @@ const heroDateFormat: Intl.DateTimeFormatOptions = {
 
 const heroDateLabel = computed(() => {
   if (babyAgeInfo.value.type === 'born' && babies.current?.birth_date) {
-    const date = new Date(babies.current.birth_date).toLocaleDateString(
+    const date = parseDateOnly(babies.current.birth_date).toLocaleDateString(
       dateLocale.value,
       heroDateFormat,
     )
@@ -1590,7 +1602,7 @@ const heroDateLabel = computed(() => {
   }
 
   if (babyAgeInfo.value.type === 'expecting' && babies.current?.due_date) {
-    const date = new Date(babies.current.due_date).toLocaleDateString(
+    const date = parseDateOnly(babies.current.due_date).toLocaleDateString(
       dateLocale.value,
       heroDateFormat,
     )
@@ -1614,7 +1626,7 @@ const babySettingsButtonLabel = computed(() => {
   if (babies.current.sex === 'nino') parts.push(t('dashboard.babySettings.sexBoy'))
   if (babies.current.sex === 'nina') parts.push(t('dashboard.babySettings.sexGirl'))
   if (babies.current.birth_date) {
-    parts.push(new Date(babies.current.birth_date).toLocaleDateString(dateLocale.value))
+    parts.push(parseDateOnly(babies.current.birth_date).toLocaleDateString(dateLocale.value))
   }
 
   return parts.length > 0 ? parts.join(' · ') : t('dashboard.babySettingsButton')

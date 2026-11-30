@@ -17,20 +17,46 @@ export function daysBetween(from: Date, to: Date): number {
 // day-of-month next month, not a flat "30 days" proxy (a baby born on
 // the 31st turning "one month" lands on the last day of February some
 // years, same rollover `Date` already does for a human birthday).
-function oneMonthAfter(date: Date): Date {
+function addMonths(date: Date, months: number): Date {
   const result = new Date(date)
-  result.setMonth(result.getMonth() + 1)
+  result.setMonth(result.getMonth() + months)
   return result
 }
 
+function oneMonthAfter(date: Date): Date {
+  return addMonths(date, 1)
+}
+
+// Meses cumplidos de verdad: el mes se cumple el mismo día del mes (con el mismo desborde
+// que oneMonthAfter), no cada 4 semanas. Con 8 semanas un bebé aún no tiene 2 meses.
+function completedMonths(birth: Date, now: Date): number {
+  let months = (now.getFullYear() - birth.getFullYear()) * 12 + now.getMonth() - birth.getMonth()
+  while (months > 0 && daysBetween(addMonths(birth, months), now) < 0) months--
+  return months
+}
+
+// Desde que cumple el mes, la edad entera "y medio" cuando han pasado 15 días o más desde
+// el último mes cumplido.
+const HALF_MONTH_DAYS = 15
+
 export type BabyAgeInfo =
-  | { type: 'born'; days: number; weeks: number; underOneMonth: boolean }
+  | {
+      type: 'born'
+      days: number
+      weeks: number
+      underOneMonth: boolean
+      /** Meses cumplidos (por calendario). */
+      months: number
+      /** Han pasado 15 días o más desde el último mes cumplido. */
+      halfMonth: boolean
+    }
   | { type: 'expecting'; daysUntilDue: number }
   | { type: 'unknown' }
 
 // Days for a newborn under one month old (the number that actually
 // matters then - "day by day" is how parents actually track it, same
-// as real parenting apps), weeks once a full month has passed.
+// as real parenting apps), weeks from the first month, and months ("2 meses",
+// "2 meses y medio") from the second - see DashboardView's heroHeadline.
 // Expecting (due_date set, no birth_date yet) gets a countdown instead;
 // neither date set is a real, common state (onboarding lets both be
 // skipped) and just renders as "unknown".
@@ -48,11 +74,14 @@ export function getBabyAge(
     // which unlocked feed/sleep/timeline tracking for a baby that
     // hasn't actually arrived.
     if (days >= 0) {
+      const months = completedMonths(birth, now)
       return {
         type: 'born',
         days,
         weeks: Math.floor(days / 7),
         underOneMonth: now < oneMonthAfter(birth),
+        months,
+        halfMonth: months > 0 && daysBetween(addMonths(birth, months), now) >= HALF_MONTH_DAYS,
       }
     }
     return { type: 'expecting', daysUntilDue: -days }

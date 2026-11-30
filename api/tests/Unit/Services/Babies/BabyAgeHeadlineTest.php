@@ -30,14 +30,27 @@ it('uses the singular unit for exactly one day old', function () {
 
 it('switches to weeks once a full month has passed', function () {
     test()->travelTo(now()->setTime(12, 0));
-    $baby = new Baby(['birth_date' => now()->subWeeks(10)->toDateString()]);
+    $baby = new Baby(['birth_date' => now()->subWeeks(6)->subDays(3)->toDateString()]);
 
     expect(BabyAgeHeadline::forBaby($baby))->toBe([
         'type' => 'born',
-        'value' => 10,
-        'unit' => 'semanas',
+        'value' => 6,
+        'unit' => 'semanas y 3 días',
         'special' => null,
     ]);
+});
+
+it('counts months from the second one, with "y medio" after 15 days', function () {
+    test()->travelTo(CarbonImmutable::parse('2026-10-06')->setTime(12, 0));
+    $baby = new Baby(['birth_date' => '2026-08-07']);
+    // 8 semanas y 4 días: aún no tiene 2 meses.
+    expect(BabyAgeHeadline::forBaby($baby)['unit'])->toBe('semanas y 4 días');
+
+    test()->travelTo(CarbonImmutable::parse('2026-10-07')->setTime(12, 0));
+    expect(BabyAgeHeadline::forBaby($baby))->toBe(['type' => 'born', 'value' => 2, 'unit' => 'meses', 'special' => null]);
+
+    test()->travelTo(CarbonImmutable::parse('2026-10-22')->setTime(12, 0));
+    expect(BabyAgeHeadline::forBaby($baby))->toBe(['type' => 'born', 'value' => 2, 'unit' => 'meses y medio', 'special' => null]);
 });
 
 it('uses the calendar month rollover, not a flat 30-day proxy', function () {
@@ -53,7 +66,7 @@ it('uses the calendar month rollover, not a flat 30-day proxy', function () {
     expect(BabyAgeHeadline::forBaby($baby)['unit'])->toBe('días');
 
     test()->travelTo(CarbonImmutable::parse('2026-03-03')->setTime(12, 0));
-    expect(BabyAgeHeadline::forBaby($baby)['unit'])->toBe('semanas');
+    expect(BabyAgeHeadline::forBaby($baby)['unit'])->toStartWith('semanas');
 });
 
 it('counts down to the due date when not born yet', function () {

@@ -72,8 +72,8 @@ class StatsExportController extends Controller
 
         return [
             'baby' => $baby,
-            'babyAge' => BabyAgeHeadline::forBaby($baby),
-            'generatedAt' => CarbonImmutable::now(),
+            'babyAge' => BabyAgeHeadline::forBaby($baby, $data['tz'] ?? null),
+            'generatedAt' => CarbonImmutable::now(BabyAgeHeadline::resolveTimezone($data['tz'] ?? null)),
             'periodLabel' => self::PERIOD_LABELS[$data['period']],
             'deltaNotes' => $this->deltaNotes($data['period'], $data['period_deltas'] ?? null),
             'sleep' => $data['sleep'],

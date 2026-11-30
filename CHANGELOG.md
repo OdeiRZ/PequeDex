@@ -20,8 +20,9 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
   (se interpretaba la fecha como medianoche UTC); ahora se leen como fecha local.
 - Los PDF de Estadísticas y de Contracciones muestran la misma edad que la web (antes
   decían solo "5 semanas", sin los días).
-- Límite conocido: los PDF calculan el día con la hora del servidor, así que cerca de la
-  medianoche pueden ir un día por detrás de la web.
+- **Los PDF usan tu zona horaria** (la app la manda al pedirlos): la edad y la hora de
+  "Generado el" ya no van con la hora del servidor (UTC), que cerca de la medianoche
+  dejaba la edad un día por detrás de la web. Sin zona válida, se usa la de la aplicación.
 
 ### Revisión y auditoría de noviembre de 2026
 

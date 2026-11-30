@@ -19,12 +19,16 @@ class BabyAgeHeadline
     /**
      * @return array{type: 'born'|'expecting'|'unknown', value: int|null, unit: string|null, special: string|null}
      */
-    public static function forBaby(Baby $baby): array
+    public static function forBaby(Baby $baby, ?string $timezone = null): array
     {
-        $now = CarbonImmutable::now()->startOfDay();
+        // "Hoy" es el de quien pide el PDF (su zona horaria), no el del servidor (UTC): cerca de la
+        // medianoche, la edad iba un día por detrás de la de la web. Los días se cuentan entre
+        // fechas puestas a medianoche UTC, para que un cambio de hora no reste una hora a un día.
+        $today = CarbonImmutable::now(self::resolveTimezone($timezone));
+        $now = CarbonImmutable::create($today->year, $today->month, $today->day, 0, 0, 0, 'UTC');
 
         if ($baby->birth_date) {
-            $birth = CarbonImmutable::parse((string) $baby->birth_date)->startOfDay();
+            $birth = CarbonImmutable::parse((string) $baby->birth_date, 'UTC')->startOfDay();
 
             if ($birth->lte($now)) {
                 $days = (int) $birth->diffInDays($now);
@@ -57,12 +61,20 @@ class BabyAgeHeadline
         }
 
         if ($baby->due_date) {
-            $due = CarbonImmutable::parse((string) $baby->due_date)->startOfDay();
+            $due = CarbonImmutable::parse((string) $baby->due_date, 'UTC')->startOfDay();
 
             return self::expecting($due->gte($now) ? (int) $now->diffInDays($due) : 0);
         }
 
         return ['type' => 'unknown', 'value' => null, 'unit' => null, 'special' => null];
+    }
+
+    /** La zona horaria pedida si es una válida; si no, la de la aplicación. */
+    public static function resolveTimezone(?string $timezone): string
+    {
+        return $timezone !== null && in_array($timezone, timezone_identifiers_list(), true)
+            ? $timezone
+            : (string) config('app.timezone', 'UTC');
     }
 
     /**

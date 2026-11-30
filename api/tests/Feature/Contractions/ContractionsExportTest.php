@@ -4,6 +4,7 @@ use App\Http\Controllers\Contractions\ContractionsExportController;
 use App\Models\Baby;
 use App\Models\Contraction;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 
 it('exports contractions as a PDF', function () {
     $user = actingAsUser();
@@ -121,4 +122,17 @@ it('omits the water-break marker entirely when the bag has not broken', function
     $data = app(ContractionsExportController::class)->buildViewData($baby);
 
     expect($data['groups']->flatten(1)->pluck('type')->all())->toBe(['contraction']);
+});
+
+it('builds the PDF age in the timezone sent by the app', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-10-06 23:30:00', 'UTC'));
+    $user = actingAsUser();
+    $baby = Baby::factory()->create(['birth_date' => '2026-08-07']);
+    $baby->users()->attach($user);
+
+    $utc = app(ContractionsExportController::class)->buildViewData($baby, 'UTC');
+    $madrid = app(ContractionsExportController::class)->buildViewData($baby, 'Europe/Madrid');
+
+    expect($utc['babyAge']['unit'])->toBe('semanas y 4 días')->and($madrid['babyAge']['unit'])->toBe('meses');
+    $this->get("/api/babies/{$baby->id}/contractions/export?tz=Europe/Madrid")->assertOk();
 });

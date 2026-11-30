@@ -7,6 +7,7 @@ use App\Models\Baby;
 use App\Services\Babies\BabyAgeHeadline;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class ContractionsExportController extends Controller
@@ -18,11 +19,12 @@ class ContractionsExportController extends Controller
      * 50 minutes. */
     private const LONG_GAP_MINUTES = 60;
 
-    public function show(Baby $baby): Response
+    public function show(Request $request, Baby $baby): Response
     {
         $this->authorize('view', $baby);
 
-        $pdf = Pdf::loadView('pdf.contractions', $this->buildViewData($baby));
+        $tz = $request->query('tz');
+        $pdf = Pdf::loadView('pdf.contractions', $this->buildViewData($baby, is_string($tz) ? $tz : null));
 
         return $pdf->stream('contracciones.pdf');
     }
@@ -37,7 +39,7 @@ class ContractionsExportController extends Controller
      *
      * @return array<string, mixed>
      */
-    public function buildViewData(Baby $baby): array
+    public function buildViewData(Baby $baby, ?string $timezone = null): array
     {
         // Newest first, same order (and same numbering: the newest
         // contraction gets the highest number, not #1) as the app's own
@@ -118,7 +120,7 @@ class ContractionsExportController extends Controller
         return [
             'groups' => $groups,
             'baby' => $baby,
-            'babyAge' => BabyAgeHeadline::forBaby($baby),
+            'babyAge' => BabyAgeHeadline::forBaby($baby, $timezone),
             'boltOn' => $this->boltDataUri('#a65a6b'),
             'boltOff' => $this->boltDataUri('#e8ddd0'),
             'waterIcon' => $this->waterIconDataUri(),

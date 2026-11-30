@@ -1978,6 +1978,8 @@ export const useBabiesStore = defineStore('babies', {
     async exportContractionsPdf(): Promise<Blob> {
       const { data } = await apiClient.get(`/babies/${this.current!.id}/contractions/export`, {
         responseType: 'blob',
+        // La edad y la hora del PDF van en la zona horaria de quien lo pide, no en la del servidor.
+        params: { tz: Intl.DateTimeFormat().resolvedOptions().timeZone },
       })
       return data
     },
@@ -2014,9 +2016,11 @@ export const useBabiesStore = defineStore('babies', {
     // hour-bucket math needs the caregiver's real local timezone,
     // which Laravel has no way to know).
     async exportStatsPdf(payload: StatsExportPayload): Promise<Blob> {
-      const { data } = await apiClient.post(`/babies/${this.current!.id}/stats/export`, payload, {
-        responseType: 'blob',
-      })
+      const { data } = await apiClient.post(
+        `/babies/${this.current!.id}/stats/export`,
+        { ...payload, tz: Intl.DateTimeFormat().resolvedOptions().timeZone },
+        { responseType: 'blob' },
+      )
       return data
     },
   },

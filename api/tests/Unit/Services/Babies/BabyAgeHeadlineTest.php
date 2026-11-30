@@ -127,3 +127,18 @@ it('reports unknown when neither birth_date nor due_date is set', function () {
         'special' => null,
     ]);
 });
+
+it('counts today in the requested timezone, not the server one', function () {
+    // 23:30 UTC del 6-oct = 01:30 del 7-oct en Madrid: ya cumple 2 meses allí, aún no en UTC.
+    test()->travelTo(CarbonImmutable::parse('2026-10-06 23:30:00', 'UTC'));
+    $baby = new Baby(['birth_date' => '2026-08-07']);
+
+    expect(BabyAgeHeadline::forBaby($baby, 'UTC')['unit'])->toBe('semanas y 4 días')
+        ->and(BabyAgeHeadline::forBaby($baby, 'Europe/Madrid'))->toBe(['type' => 'born', 'value' => 2, 'unit' => 'meses', 'special' => null]);
+});
+
+it('falls back to the app timezone when the requested one is not valid', function () {
+    expect(BabyAgeHeadline::resolveTimezone('Mars/Olympus'))->toBe(config('app.timezone'))
+        ->and(BabyAgeHeadline::resolveTimezone(null))->toBe(config('app.timezone'))
+        ->and(BabyAgeHeadline::resolveTimezone('Europe/Madrid'))->toBe('Europe/Madrid');
+});

@@ -37,6 +37,8 @@ class ExportStatsRequest extends FormRequest
             // Periodo que cubren tomas/sueño/pañales (ver `StatsPeriod`
             // en `lib/stats.ts`); el resto de bloques no dependen de él.
             'period' => ['required', Rule::in(['7d', '14d', '30d', 'all'])],
+            // Zona horaria de quien pide el PDF: la edad y la hora de "Generado el" van en ella.
+            'tz' => ['sometimes', 'nullable', 'string', 'timezone:all'],
             // "full" = el PDF de siempre; "summary" = el resumen de una
             // página para la consulta (últimos 14 días), con su recuadro
             // de preguntas y las temperaturas altas del periodo.

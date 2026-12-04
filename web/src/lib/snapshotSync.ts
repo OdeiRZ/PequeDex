@@ -32,9 +32,32 @@ export function startSnapshotSync(pinia: Pinia): void {
 
   const schedule = () => {
     clearTimeout(timer)
-    timer = setTimeout(save, SNAPSHOT_DEBOUNCE_MS)
+    timer = setTimeout(() => {
+      timer = undefined
+      save()
+    }, SNAPSHOT_DEBOUNCE_MS)
   }
 
-  auth.$subscribe(schedule, { detached: true })
-  babies.$subscribe(schedule, { detached: true })
+  // Al salir de la app (otra app, móvil bloqueado) el sistema congela los
+  // temporizadores o descarta la página: un cambio de hace menos de 1,5 s
+  // no llegaba a guardarse y al volver se veía la lista sin lo último
+  // registrado. Si hay un guardado pendiente, se hace en ese momento.
+  const flush = () => {
+    if (timer === undefined) return
+    clearTimeout(timer)
+    timer = undefined
+    save()
+  }
+
+  // `sync`: sin ello la suscripción avisa en el siguiente tick, y un cambio
+  // seguido de inmediato por la salida de la app no se habría marcado aún
+  // como pendiente.
+  auth.$subscribe(schedule, { detached: true, flush: 'sync' })
+  babies.$subscribe(schedule, { detached: true, flush: 'sync' })
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush()
+  })
+  // visibilitychange no siempre salta al descartar la página (iOS/Safari).
+  window.addEventListener('pagehide', flush)
 }

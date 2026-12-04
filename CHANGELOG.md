@@ -7,6 +7,17 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Al volver a la app se ven los últimos registros
+
+- **La copia local del Dashboard se guarda al salir de la app.** Se guardaba 1,5 s después
+  del último cambio con un temporizador; si salías antes (otra app, móvil bloqueado), el
+  sistema congelaba o descartaba la app sin llegar a guardarla, y al volver se pintaba la
+  lista anterior hasta que respondía el servidor (30 s o más con la API dormida). Ahora,
+  si hay un guardado pendiente, se hace al pasar a segundo plano (`visibilitychange`) y en
+  `pagehide`, y los cambios se anotan al instante en vez de en el siguiente tick.
+- **Laravel 12.71 → 12.75:** el 3-4 de diciembre aparecieron 18 avisos de seguridad del
+  framework (validación, URLs firmadas, TrustProxies...) que hacían fallar `composer audit`.
+
 ### Edad del bebé: meses desde el segundo y contador al día
 
 - **Desde el segundo mes, la edad se muestra en meses:** "2 meses", "2 meses y medio"

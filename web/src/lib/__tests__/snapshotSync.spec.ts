@@ -104,6 +104,58 @@ describe('snapshot hydration and sync', () => {
     expect(saved?.data.timeline).toHaveLength(1)
   })
 
+  function setVisibility(state: 'hidden' | 'visible') {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  function freshSync() {
+    localStorage.setItem('pequedex_token', TOKEN)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const babies = useBabiesStore()
+    startSnapshotSync(pinia)
+    babies.babies = [baby]
+    babies.current = baby
+    babies.timeline = savedData.timeline
+    return babies
+  }
+
+  it('saves right away when the app goes to the background, without waiting for the debounce', () => {
+    freshSync()
+    expect(localStorage.getItem(SNAPSHOT_KEY)).toBeNull()
+
+    setVisibility('hidden')
+
+    expect(loadSnapshot(TOKEN)?.data.timeline).toHaveLength(1)
+    setVisibility('visible')
+  })
+
+  it('saves right away on pagehide, and keeps the very last change', () => {
+    const babies = freshSync()
+    babies.timeline = [
+      ...savedData.timeline,
+      { type: 'feed', at: '2026-10-12T09:00:00Z', data: { id: 2 } } as never,
+    ]
+
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(loadSnapshot(TOKEN)?.data.timeline).toHaveLength(2)
+  })
+
+  it('does not rewrite the snapshot when nothing is pending', () => {
+    freshSync()
+    vi.advanceTimersByTime(SNAPSHOT_DEBOUNCE_MS + 10)
+    const before = localStorage.getItem(SNAPSHOT_KEY)
+    localStorage.setItem(SNAPSHOT_KEY, 'marca')
+
+    setVisibility('hidden')
+
+    expect(before).not.toBeNull()
+    expect(localStorage.getItem(SNAPSHOT_KEY)).toBe('marca')
+    setVisibility('visible')
+  })
+
   it('does not renew the snapshot while it is still the stale one on screen', async () => {
     localStorage.setItem('pequedex_token', TOKEN)
     const savedAt = Date.now() - 60_000

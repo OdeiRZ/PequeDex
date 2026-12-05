@@ -7,6 +7,16 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### "Finalizar" una toma ya no recorta a 45 minutos
+
+- **Más de 45 minutos se guarda el tiempo real.** El botón "Finalizar" de la toma de pecho
+  redondeaba hacia arriba a la franja del selector, pero con más de 45 min lo dejaba en 45
+  y se perdía el resto. Hasta 45 min sigue redondeando a la franja más próxima; por encima
+  calcula los minutos reales desde el inicio. Tope de 120 min, para que una toma olvidada y
+  finalizada al día siguiente no guarde 24 h (`lib/feedDuration.ts`).
+- Dependencias: `npm audit fix` por avisos nuevos de vue-i18n (`@intlify/*`) que hacían
+  fallar la comprobación de la CI.
+
 ### Al volver a la app se ven los últimos registros
 
 - **La copia local del Dashboard se guarda al salir de la app.** Se guardaba 1,5 s después

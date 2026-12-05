@@ -50,6 +50,7 @@ import { DIAPER_PEE_COLOR, DIAPER_RESIDUE_COLOR_HEX } from '@/lib/diaperResidueC
 import { MILK_TYPE_DROPLET_FILL } from '@/lib/milkType'
 import { milestoneCategories, milestoneCategoryEmoji } from '@/lib/milestoneCategory'
 import { nowForInput, toLocalInputValue, toUtcIso } from '@/lib/datetimeInput'
+import { FEED_DURATION_OPTIONS, feedMinutesForElapsed } from '@/lib/feedDuration'
 import { getBabyAge } from '@/lib/babyAge'
 import { isUnderThreeMonths, recentTemperatures } from '@/lib/temperature'
 import { computeDailyAlerts } from '@/lib/dailyAlerts'
@@ -757,7 +758,7 @@ function onSelectFeedMilkType(value: MilkType) {
 // para que el selector se leyera de un vistazo y se ha vuelto a poner a
 // petición expresa, con la condición de que el bloque no pase de dos líneas
 // en una pantalla de 360 px (lo comprueba e2e/feed-duration-layout.spec.ts).
-const feedDurationOptions = [5, 10, 15, 20, 30, 45]
+const feedDurationOptions = FEED_DURATION_OPTIONS
 
 // The last option reads "45+", not "45" - a flat "45" implies an exact
 // reading nobody actually took (nothing here times a feed to the
@@ -866,18 +867,10 @@ function entryFeedCanFinish(entry: (typeof babies.timeline)[number]): boolean {
 }
 
 // Calcula el tiempo transcurrido desde `started_at` hasta el momento de
-// pulsar y lo redondea hacia arriba a la franja existente más próxima -
-// nunca un minuto exacto, que nadie cronometró de verdad; más de 45min
-// se queda en 45 (la pastilla lo muestra como "45+", ver
-// feedDurationLabel()). `feedDurationOptions` ya está ordenado
-// ascendente, así que la primera franja igual o mayor que lo
-// transcurrido es la que toca.
-function roundUpToFeedDurationOption(elapsedMinutes: number): number {
-  return (
-    feedDurationOptions.find((option) => elapsedMinutes <= option) ??
-    Math.max(...feedDurationOptions)
-  )
-}
+// pulsar: hasta 45 min se redondea hacia arriba a la franja más próxima, y
+// por encima se guarda el tiempo real en vez de recortarlo a 45 (ver
+// lib/feedDuration.ts).
+const roundUpToFeedDurationOption = feedMinutesForElapsed
 
 async function onFinishFeed(feed: Feed) {
   feedback.tap()

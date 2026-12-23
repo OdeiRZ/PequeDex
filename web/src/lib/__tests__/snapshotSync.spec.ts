@@ -156,7 +156,7 @@ describe('snapshot hydration and sync', () => {
     setVisibility('visible')
   })
 
-  it('does not renew the snapshot while it is still the stale one on screen', async () => {
+  it('keeps saving user changes while the stale snapshot is on screen, without renewing its date', async () => {
     localStorage.setItem('pequedex_token', TOKEN)
     const savedAt = Date.now() - 60_000
     saveSnapshot(buildSnapshot(TOKEN, null, [baby], baby.id, savedData, savedAt))
@@ -166,12 +166,36 @@ describe('snapshot hydration and sync', () => {
     startSnapshotSync(pinia)
     expect(babies.hydratedFromSnapshot).toBe(true)
 
-    babies.timeline = []
+    babies.timeline = [
+      ...savedData.timeline,
+      { type: 'feed', at: '2026-10-12T09:00:00Z', data: { id: 2 } } as never,
+    ]
     await nextTick()
     vi.advanceTimersByTime(SNAPSHOT_DEBOUNCE_MS + 10)
 
-    // Sigue la foto original, sin tocar.
-    expect(JSON.parse(localStorage.getItem(SNAPSHOT_KEY)!).savedAt).toBe(savedAt)
+    const saved = JSON.parse(localStorage.getItem(SNAPSHOT_KEY)!)
+    expect(saved.savedAt).toBe(savedAt)
+    expect(saved.data.timeline).toHaveLength(2)
+  })
+
+  it('shows what is still queued on start, even if the snapshot predates it', () => {
+    localStorage.setItem('pequedex_token', TOKEN)
+    saveSnapshot(buildSnapshot(TOKEN, null, [baby], baby.id, savedData))
+    const queued = {
+      clientUuid: 'u-1',
+      tempId: -1,
+      babyId: baby.id,
+      type: 'feed',
+      payload: { type: 'pecho', started_at: '2026-10-12T10:00:00Z' },
+      queuedAt: '2026-10-12T10:00:00Z',
+    }
+    localStorage.setItem('pequedex.offlineQueue', JSON.stringify([queued]))
+    setActivePinia(createPinia())
+
+    const babies = useBabiesStore()
+
+    expect(babies.timeline).toHaveLength(2)
+    expect(babies.timeline[0]?.pending).toBe('u-1')
   })
 
   it('clears the snapshot when the session ends', () => {

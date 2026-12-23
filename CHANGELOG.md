@@ -7,6 +7,23 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Modo sin conexión: lo que acabas de registrar se ve al volver a la app
+
+- **Lo pendiente de enviar se ve al arrancar.** Al abrir la app se pintaba la copia local
+  tal cual se guardó; un registro hecho (o un "Finalizar") después de esa copia, y aún en
+  la cola, no aparecía hasta que respondía el servidor (30 s o más con la API dormida). Ahora
+  la cola de pendientes se pone encima de la copia desde el primer momento.
+- **La copia local también se guarda mientras se ve la anterior.** Hasta que el servidor
+  contestaba no se guardaba nada, así que lo registrado en ese rato se perdía de la copia
+  al salir de la app. Se guarda igual, conservando la fecha original (la copia sigue
+  caducando a los 7 días).
+- **El arranque no espera más de 3 s al envío de lo pendiente.** Con la API dormida, enviar
+  la cola tardaba 30-45 s y los datos nuevos esperaban detrás; ahora se piden a los 3 s y la
+  lista se refresca sola cuando el envío acaba (`lib/waitAtMost.ts`).
+- Nueva prueba e2e: lo registrado sin respuesta de la API sigue a la vista al recargar la app.
+- Dependencias: Laravel 12.78, Symfony 7.4.27, Guzzle, Sanctum 4.5 y otras (38 avisos nuevos
+  de seguridad en `composer audit`); Vite 8.4 (aviso crítico en `npm audit`).
+
 ### "Finalizar" una toma ya no recorta a 45 minutos
 
 - **Más de 45 minutos se guarda el tiempo real.** El botón "Finalizar" de la toma de pecho

@@ -1,5 +1,5 @@
 import type { Pinia } from 'pinia'
-import { buildSnapshot, clearSnapshot, saveSnapshot } from '@/lib/snapshot'
+import { buildSnapshot, clearSnapshot, loadSnapshot, saveSnapshot } from '@/lib/snapshot'
 import { useAuthStore } from '@/stores/auth'
 import { useBabiesStore } from '@/stores/babies'
 
@@ -9,9 +9,10 @@ export const SNAPSHOT_DEBOUNCE_MS = 1500
 
 /**
  * Mantiene al día la foto del Dashboard (lib/snapshot.ts) mientras se usa
- * la app. No guarda mientras lo que se ve todavía es la foto anterior sin
- * refrescar (`hydratedFromSnapshot`): no hay nada nuevo que guardar y,
- * si el servidor no responde, no se renueva la fecha de algo caducado.
+ * la app. Mientras lo que se ve todavía es la foto anterior sin refrescar
+ * (`hydratedFromSnapshot`) guarda igual, pero sin renovar su fecha: así un
+ * registro hecho en ese rato no se pierde y, si el servidor no responde,
+ * lo caducado sigue caducando.
  */
 export function startSnapshotSync(pinia: Pinia): void {
   const auth = useAuthStore(pinia)
@@ -23,10 +24,24 @@ export function startSnapshotSync(pinia: Pinia): void {
       clearSnapshot()
       return
     }
-    if (babies.hydratedFromSnapshot || babies.current === null) return
+    if (babies.current === null) return
+
+    // Mientras se ve todavía la foto anterior (el servidor aún no ha contestado,
+    // con la API dormida pueden ser 30 s) los cambios del usuario SÍ se guardan:
+    // si no, un registro hecho en ese rato se perdía de la copia al salir de la
+    // app. Conserva la fecha original, para que no se renueve lo que caduca.
+    const savedAt = babies.hydratedFromSnapshot ? loadSnapshot(auth.token)?.savedAt : undefined
+    if (babies.hydratedFromSnapshot && savedAt === undefined) return
 
     saveSnapshot(
-      buildSnapshot(auth.token, auth.user, babies.babies, babies.current.id, babies.snapshotData()),
+      buildSnapshot(
+        auth.token,
+        auth.user,
+        babies.babies,
+        babies.current.id,
+        babies.snapshotData(),
+        savedAt,
+      ),
     )
   }
 

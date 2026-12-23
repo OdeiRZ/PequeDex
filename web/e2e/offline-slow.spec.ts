@@ -92,3 +92,34 @@ test('finishing a sleep with a slow API (cold start) responds at once and is sav
   expect(rows).toHaveLength(1)
   expect(rows.find((s) => s.id === sleepId)?.ended_at).not.toBeNull()
 })
+
+test('what you just logged is still there when the app is reopened while the API does not answer', async ({
+  page,
+  request,
+}) => {
+  const { session, sleepId } = await ongoingSleep(request)
+  await signIn(page, session)
+  await page.goto('./')
+  const finish = page.getByRole('button', { name: 'Finalizar' })
+  await expect(finish).toBeVisible()
+
+  // La API no contesta (dormida): lo registrado queda guardado en el móvil.
+  await page.route(`${API_URL}/**`, () => new Promise(() => {}))
+  await finish.click()
+  await expect(page.getByText(/pendiente de enviar/)).toBeVisible({ timeout: RESPONDS_WITHIN_MS })
+
+  // Salir de la app y volver (la página se descarta y se recarga) justo después:
+  // lo hecho se ve al instante, sin esperar al servidor ni volver a "en curso".
+  await page.reload()
+  await expect(page.getByText(/pendiente de enviar/)).toBeVisible({ timeout: RESPONDS_WITHIN_MS })
+  await expect(page.getByRole('button', { name: 'Finalizar' })).toHaveCount(0)
+
+  // Al volver la API, se envía solo.
+  await page.unroute(`${API_URL}/**`)
+  await expect(page.getByText(/pendiente de enviar/)).toBeHidden({ timeout: 90_000 })
+  const sleeps = await request.get(`${API_URL}/babies/${session.babyId}/sleeps`, {
+    headers: session.authHeaders,
+  })
+  const saved = (await sleeps.json()).data.find((s: { id: number }) => s.id === sleepId)
+  expect(saved.ended_at).not.toBeNull()
+})

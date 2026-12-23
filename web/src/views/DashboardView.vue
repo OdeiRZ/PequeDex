@@ -51,6 +51,7 @@ import { MILK_TYPE_DROPLET_FILL } from '@/lib/milkType'
 import { milestoneCategories, milestoneCategoryEmoji } from '@/lib/milestoneCategory'
 import { nowForInput, toLocalInputValue, toUtcIso } from '@/lib/datetimeInput'
 import { FEED_DURATION_OPTIONS, feedMinutesForElapsed } from '@/lib/feedDuration'
+import { waitAtMost } from '@/lib/waitAtMost'
 import { getBabyAge } from '@/lib/babyAge'
 import { isUnderThreeMonths, recentTemperatures } from '@/lib/temperature'
 import { computeDailyAlerts } from '@/lib/dailyAlerts'
@@ -127,6 +128,9 @@ const loadError = ref(false)
 // only ever runs once and babies.current turning non-null afterwards
 // doesn't re-trigger it. Found live: looked like nothing had synced,
 // when the join itself had actually worked.
+// Lo máximo que el arranque espera a que se envíe lo pendiente antes de pedir los datos.
+const FLUSH_WAIT_MS = 3_000
+
 async function loadBabyData(early: EarlyBootstrap | null = null) {
   // Con la foto guardada ya a la vista no se vuelve a la pantalla de carga.
   if (!babies.hydratedFromSnapshot) loading.value = true
@@ -137,7 +141,15 @@ async function loadBabyData(early: EarlyBootstrap | null = null) {
   try {
     // Lo que quedó en cola de la última vez sin conexión, antes de pedir
     // la línea temporal (así ya viene incluido).
-    await flushQueue().catch(() => {})
+    // Con la API dormida el envío de lo pendiente puede tardar 30 s o más: se
+    // espera un margen corto y, si no ha terminado, se sigue con lo del
+    // servidor (lo que aún está en cola se ve igual, ver applyTimeline) y se
+    // refresca la lista cuando el envío acabe, en vez de dejar todo parado.
+    const flushing = flushQueue().catch(() => {})
+    const flushedInTime = await waitAtMost(flushing, FLUSH_WAIT_MS)
+    if (!flushedInTime) {
+      void flushing.then(() => babies.fetchTimeline(true)).catch(() => {})
+    }
     // Una sola petición con todo lo del Dashboard (ver fetchBootstrap).
     // Las vacunas solo vienen si están activadas para este bebé - si no,
     // se vacía lo del bebé anterior.

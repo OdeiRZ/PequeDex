@@ -617,7 +617,31 @@ function hydratedState(): Partial<BabiesState> {
     return { babies: snapshot.babies, current }
   }
 
-  return { ...snapshot.data, babies: snapshot.babies, current, hydratedFromSnapshot: true }
+  // Lo guardado en el móvil y aún sin enviar (la cola) manda sobre la foto: si
+  // esta se hizo antes de ese registro, no se vería hasta que respondiera el
+  // servidor (30 s o más con la API dormida) aunque lo acabes de registrar.
+  const queue = loadQueue()
+  const updates = loadUpdates()
+  const data = snapshot.data
+
+  return {
+    ...data,
+    timeline: withPendingUpdates(
+      withPendingEntries(data.timeline, queue, current.id),
+      updates,
+      current.id,
+    ),
+    temperatures: withPendingChanges(data.temperatures, updates, current.id, 'temperature'),
+    recentDiaperChanges: withPendingChanges(
+      data.recentDiaperChanges,
+      updates,
+      current.id,
+      'diaper_change',
+    ),
+    babies: snapshot.babies,
+    current,
+    hydratedFromSnapshot: true,
+  }
 }
 
 export const useBabiesStore = defineStore('babies', {

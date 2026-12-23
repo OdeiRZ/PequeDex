@@ -76,6 +76,12 @@ interface TimelineRequest {
 }
 const timelineRequests = new WeakMap<object, TimelineRequest>()
 
+// Cuenta lo que sale de la cola (enviado o descartado). Si cambia mientras se
+// pide la lista al servidor, esa respuesta pudo generarse antes de que el
+// servidor guardara el último envío y, al aplicarla, haría desaparecer ese
+// registro unos segundos: se vuelve a pedir la lista completa en cuanto llega.
+let queueDrainEpoch = 0
+
 /** `store` es el propio objeto del store (`this` en las acciones): único por instancia de Pinia. */
 function flushStateOf(store: object): FlushState {
   let state = flushStates.get(store)
@@ -928,6 +934,7 @@ export const useBabiesStore = defineStore('babies', {
       // servidor contesta 304 sin cuerpo si nada ha cambiado - casi siempre
       // - y no hay que volver a pintar la lista. `force` pide la completa
       // (red de seguridad contra una huella que no detecte un cambio).
+      const epoch = queueDrainEpoch
       const headers =
         this.timelineEtag && !force ? { 'If-None-Match': this.timelineEtag } : undefined
       const response = await apiClient.get(`/babies/${babyId}/timeline`, {
@@ -940,6 +947,12 @@ export const useBabiesStore = defineStore('babies', {
 
       this.timelineEtag = response.headers?.etag ?? null
       this.applyTimeline(response.data.data, babyId)
+      if (epoch !== queueDrainEpoch) this.refetchAfterQueueDrained()
+    },
+
+    /** Vuelve a pedir la lista completa tras un envío que coincidió con otra petición. */
+    refetchAfterQueueDrained() {
+      void this.fetchTimeline(true).catch(() => {})
     },
 
     // Lo que sigue en la cola sin conexión no viene del servidor:
@@ -1002,6 +1015,7 @@ export const useBabiesStore = defineStore('babies', {
       }
 
       const babyId = this.current.id
+      const epoch = queueDrainEpoch
       let result: BootstrapResult | null = null
 
       // El arranque en paralelo (startEarlyBootstrap) ya lo pidió: se espera
@@ -1068,6 +1082,7 @@ export const useBabiesStore = defineStore('babies', {
       }
       this.reapplyPendingWrites()
       this.hydratedFromSnapshot = false
+      if (epoch !== queueDrainEpoch) this.refetchAfterQueueDrained()
     },
 
     /** Respaldo de fetchBootstrap(): las mismas peticiones, una a una. */
@@ -1370,6 +1385,7 @@ export const useBabiesStore = defineStore('babies', {
      * guardó otro más reciente sobre el mismo registro (distinto `queuedAt`),
      * se conserva para enviarlo después. */
     removeQueuedUpdate(update: QueuedUpdate) {
+      queueDrainEpoch++
       this.offlineUpdates = this.offlineUpdates.filter(
         (u) =>
           !(
@@ -1484,6 +1500,7 @@ export const useBabiesStore = defineStore('babies', {
     },
 
     removeQueued(clientUuid: string) {
+      queueDrainEpoch++
       this.offlineQueue = this.offlineQueue.filter((log) => log.clientUuid !== clientUuid)
       saveQueue(this.offlineQueue)
       const keep = (entry: TimelineEntry) => entry.pending !== clientUuid

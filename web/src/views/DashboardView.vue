@@ -455,9 +455,13 @@ async function syncTimeline() {
   // again. Without this catch, a rejected fetchTimeline() here was an
   // unhandled promise rejection.
   try {
-    await flushQueue()
+    // Igual que al arrancar (loadBabyData): el envío de lo pendiente no frena la
+    // petición de la lista más de FLUSH_WAIT_MS.
+    const flushing = flushQueue()
+    await waitAtMost(flushing, FLUSH_WAIT_MS)
     pollCount += 1
     await babies.fetchTimeline(pollCount % FULL_REFRESH_EVERY === 0)
+    await flushing
   } catch {
     // ignored, see comment above
   }

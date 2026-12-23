@@ -20,6 +20,11 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - **El arranque no espera más de 3 s al envío de lo pendiente.** Con la API dormida, enviar
   la cola tardaba 30-45 s y los datos nuevos esperaban detrás; ahora se piden a los 3 s y la
   lista se refresca sola cuando el envío acaba (`lib/waitAtMost.ts`).
+- **Un envío que coincide con la petición de la lista ya no hace desaparecer el registro.**
+  Si la cola se enviaba mientras se pedía la lista, esa respuesta podía ser anterior al
+  guardado y, al aplicarla, el registro desaparecía hasta el sondeo siguiente (15 s). Ahora,
+  si la cola cambió durante la petición, se vuelve a pedir la lista completa al llegar. Al
+  volver a la app, la lista tampoco espera más de 3 s al envío de lo pendiente.
 - Nueva prueba e2e: lo registrado sin respuesta de la API sigue a la vista al recargar la app.
 - Dependencias: Laravel 12.78, Symfony 7.4.27, Guzzle, Sanctum 4.5 y otras (38 avisos nuevos
   de seguridad en `composer audit`); Vite 8.4 (aviso crítico en `npm audit`).

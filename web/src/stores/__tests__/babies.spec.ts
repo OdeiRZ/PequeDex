@@ -393,6 +393,31 @@ describe('useBabiesStore', () => {
     expect(store.timeline).toEqual(entries)
   })
 
+  it('asks for the list again when a queued send finished while the list was being fetched', async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ data: { data: baby } })
+    const store = useBabiesStore()
+    await store.create({})
+    vi.mocked(apiClient.get).mockClear()
+
+    const entries = [{ type: 'feed', at: '2026-10-12T08:00:00Z', data: { id: 3 } }]
+    // La respuesta se generó antes de que el servidor guardara el último envío.
+    vi.mocked(apiClient.get).mockImplementationOnce(async () => {
+      store.removeQueued('uuid-que-acaba-de-enviarse')
+      return { status: 200, headers: { etag: '"old"' }, data: { data: [] } }
+    })
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      status: 200,
+      headers: { etag: '"new"' },
+      data: { data: entries },
+    })
+
+    await store.fetchTimeline()
+    await vi.waitFor(() => expect(store.timeline).toEqual(entries))
+
+    expect(vi.mocked(apiClient.get)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(apiClient.get).mock.calls[1]![1]).toMatchObject({ headers: undefined })
+  })
+
   it('joins a timeline request already in flight instead of stacking another', async () => {
     vi.mocked(apiClient.post).mockResolvedValueOnce({ data: { data: baby } })
     const store = useBabiesStore()

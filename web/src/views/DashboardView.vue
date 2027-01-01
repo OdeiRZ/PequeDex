@@ -121,6 +121,12 @@ const minDateTime = computed(() => (minDate.value ? `${minDate.value}T00:00` : u
 const loading = ref(!babies.hydratedFromSnapshot)
 const loadError = ref(false)
 
+// Reloj de la pantalla: avanza con el sondeo y al volver a la app (syncTimeline).
+// `today` sale de él, así que cambia solo al pasar la medianoche. Un `computed` que
+// llame a todayDateOnlyString() sin más se queda con el valor de cuando se calculó.
+const now = ref(new Date())
+const today = computed(() => toDateOnlyString(now.value))
+
 // Shared by the initial mount and by create/join below - without this,
 // joining a baby that already has real history (the whole point of
 // joining one instead of starting fresh) left the timeline/growth/
@@ -136,7 +142,8 @@ async function loadBabyData(early: EarlyBootstrap | null = null) {
   if (!babies.hydratedFromSnapshot) loading.value = true
   // A baby switch (or fresh load) always lands back on today's rhythm,
   // not wherever the previous baby's navigation happened to be left.
-  rhythmDate.value = todayDateOnlyString()
+  now.value = new Date()
+  rhythmDate.value = today.value
 
   try {
     // Lo que quedó en cola de la última vez sin conexión, antes de pedir
@@ -168,8 +175,16 @@ async function loadBabyData(early: EarlyBootstrap | null = null) {
 // off the top-N before they'd ever reach that day). Browsing to a
 // previous day fetches that day specifically into `babies.dayTimeline`
 // instead, which `rhythmTimeline` below switches to.
-const rhythmDate = ref(todayDateOnlyString())
-const isRhythmToday = computed(() => rhythmDate.value === todayDateOnlyString())
+const rhythmDate = ref(today.value)
+const isRhythmToday = computed(() => rhythmDate.value === today.value)
+
+// Con la app abierta (o minimizada) al pasar la medianoche, quien miraba "hoy" sigue
+// mirando hoy: sin esto el resumen, el ritmo y la vitamina D se quedaban en el día
+// anterior, y "Dar" apuntaba la dosis en la fecha de ayer. Un día pasado elegido a
+// mano no se toca.
+watch(today, (current, previous) => {
+  if (rhythmDate.value === previous) rhythmDate.value = current
+})
 // There's nothing to browse further back than the baby's own birth
 // date - a day before that would just show an empty "Ritmo" with no
 // real reason to ever land there.
@@ -1140,7 +1155,6 @@ async function onSubmitDiaper() {
 
 // Recalculado con `now` (se refresca con el sondeo de 5 s de la línea
 // temporal) para que una medición salga sola de la ventana de 48 h.
-const now = ref(new Date())
 const lastTemperatures = computed(() => recentTemperatures(babies.temperatures, now.value))
 // --- Avisos suaves (lib/dailyAlerts.ts) ---
 
@@ -1169,7 +1183,7 @@ const dismissedAlerts = ref<string[]>([])
 
 function dismissedAlertsKey(): string | null {
   return babies.current
-    ? `pequedex.dismissedAlerts.${babies.current.id}.${todayDateOnlyString()}`
+    ? `pequedex.dismissedAlerts.${babies.current.id}.${today.value}`
     : null
 }
 
@@ -1198,7 +1212,7 @@ const visibleAlerts = computed(() =>
 )
 
 watch(
-  () => [babies.current?.id, toDateOnlyString(now.value)],
+  () => [babies.current?.id, today.value],
   () => loadDismissedAlerts(),
   { immediate: true },
 )

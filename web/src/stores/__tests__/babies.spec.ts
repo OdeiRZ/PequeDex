@@ -1480,6 +1480,139 @@ describe('useBabiesStore', () => {
       }
     })
 
+    it('sends a change made after an unanswered send, in case the server already had the log', async () => {
+      const store = await storeWithBaby()
+      vi.mocked(apiClient.post).mockRejectedValueOnce({ isAxiosError: true, code: 'ERR_NETWORK' })
+      await store.createSleep({ started_at: '2026-10-12T08:00:00Z' })
+
+      store.updateQueued(store.offlineQueue[0]!.tempId, { ended_at: '2026-10-12T09:00:00Z' })
+      // Ya lo tenía, sin el final: el reenvío devuelve esa versión.
+      vi.mocked(apiClient.post).mockResolvedValueOnce({
+        data: { data: { id: 8, started_at: '2026-10-12T08:00:00Z', ended_at: null } },
+      })
+      vi.mocked(apiClient.put).mockResolvedValueOnce({
+        data: {
+          data: { id: 8, started_at: '2026-10-12T08:00:00Z', ended_at: '2026-10-12T09:00:00Z' },
+        },
+      })
+      await store.flushOfflineQueue()
+
+      expect(apiClient.put).toHaveBeenCalledWith(
+        '/babies/1/sleeps/8',
+        expect.objectContaining({ ended_at: '2026-10-12T09:00:00Z' }),
+        expect.anything(),
+      )
+      expect(store.timeline[0]!.data).toMatchObject({ id: 8, ended_at: '2026-10-12T09:00:00Z' })
+    })
+
+    describe('deleting a log that has not been confirmed yet', () => {
+      const offline = { isAxiosError: true, code: 'ERR_NETWORK' }
+
+      it('just forgets it when it was never sent', async () => {
+        const store = await storeWithBaby()
+        vi.mocked(apiClient.post).mockReset()
+        store.offlineQueue = [
+          {
+            clientUuid: 'u-1',
+            tempId: -1,
+            babyId: baby.id,
+            type: 'feed',
+            payload: { type: 'pecho', started_at: '2026-10-12T08:00:00Z' },
+            queuedAt: '2026-10-12T08:00:00Z',
+          },
+        ]
+
+        store.deleteQueued('u-1')
+        await store.whenFlushIdle()
+
+        expect(store.offlineQueue).toEqual([])
+        expect(apiClient.post).not.toHaveBeenCalled()
+      })
+
+      it('deletes it from the server too when it was already on its way', async () => {
+        const store = await storeWithBaby()
+        const inFlight = deferred<{ data: { data: unknown } }>()
+        vi.mocked(apiClient.post).mockReturnValueOnce(inFlight.promise as never)
+        vi.mocked(apiClient.delete).mockResolvedValue({ data: {} })
+        const result = store.createFeed({ type: 'pecho', started_at: '2026-10-12T08:00:00Z' })
+
+        store.deleteQueued(store.offlineQueue[0]!.clientUuid)
+        expect(store.timeline).toEqual([])
+
+        inFlight.resolve({ data: { data: { id: 31, started_at: '2026-10-12T08:00:00Z' } } })
+        await result
+        await store.whenFlushIdle()
+
+        expect(store.timeline).toEqual([])
+        expect(store.offlineQueue).toEqual([])
+        expect(store.offlineUpdates).toEqual([])
+        expect(vi.mocked(apiClient.delete).mock.calls[0]![0]).toBe('/babies/1/feeds/31')
+      })
+
+      it('finds out later whether an unanswered send was saved, and deletes it', async () => {
+        const store = await storeWithBaby()
+        vi.mocked(apiClient.post).mockRejectedValueOnce(offline)
+        await store.createFeed({ type: 'pecho', started_at: '2026-10-12T08:00:00Z' })
+        const { clientUuid } = store.offlineQueue[0]!
+
+        // Sigue sin conexión al borrarlo: se oculta, pero no se olvida.
+        vi.mocked(apiClient.post).mockRejectedValueOnce(offline)
+        store.deleteQueued(clientUuid)
+        await store.whenFlushIdle()
+        expect(store.timeline).toEqual([])
+        expect(store.offlineQueue).toMatchObject([{ clientUuid, discarded: true }])
+
+        // El servidor lo tenía: el reenvío (mismo client_uuid) dice su id.
+        vi.mocked(apiClient.post).mockResolvedValueOnce({
+          data: { data: { id: 44, started_at: '2026-10-12T08:00:00Z' } },
+        })
+        vi.mocked(apiClient.delete).mockResolvedValue({ data: {} })
+        await store.flushOfflineQueue()
+
+        expect(vi.mocked(apiClient.delete).mock.calls[0]![0]).toBe('/babies/1/feeds/44')
+        expect(store.offlineQueue).toEqual([])
+        expect(store.timeline).toEqual([])
+      })
+
+      it('does not send one deleted while an earlier one was being sent', async () => {
+        const store = await storeWithBaby()
+        vi.mocked(apiClient.post).mockReset()
+        const log = (clientUuid: string, tempId: number) => ({
+          clientUuid,
+          tempId,
+          babyId: baby.id,
+          type: 'feed' as const,
+          payload: { type: 'pecho', started_at: '2026-10-12T08:00:00Z' },
+          queuedAt: '2026-10-12T08:00:00Z',
+        })
+        store.offlineQueue = [log('u-1', -1), log('u-2', -2)]
+        const first = deferred<{ data: { data: unknown } }>()
+        vi.mocked(apiClient.post).mockReturnValueOnce(first.promise as never)
+
+        const flush = store.flushOfflineQueue()
+        store.deleteQueued('u-2')
+        first.resolve({ data: { data: { id: 31, started_at: '2026-10-12T08:00:00Z' } } })
+        await flush
+
+        expect(apiClient.post).toHaveBeenCalledTimes(1)
+        expect(store.timeline).toHaveLength(1)
+      })
+
+      it('says nothing when the server rejects a log that was already deleted', async () => {
+        const store = await storeWithBaby()
+        const inFlight = deferred()
+        vi.mocked(apiClient.post).mockReturnValueOnce(inFlight.promise as never)
+        const result = store.createFeed({ type: 'pecho', started_at: '2026-10-12T08:00:00Z' })
+
+        store.deleteQueued(store.offlineQueue[0]!.clientUuid)
+        inFlight.reject({ isAxiosError: true, response: { status: 422 } })
+        await result
+
+        expect(store.offlineQueue).toEqual([])
+        expect(store.rejectedNotice).toBe(0)
+      })
+    })
+
     it('answers "saved" when the server confirms inside the grace', async () => {
       const store = await storeWithBaby()
       vi.mocked(apiClient.post).mockResolvedValueOnce({

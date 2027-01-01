@@ -1182,9 +1182,7 @@ const dailyAlerts = computed(() =>
 const dismissedAlerts = ref<string[]>([])
 
 function dismissedAlertsKey(): string | null {
-  return babies.current
-    ? `pequedex.dismissedAlerts.${babies.current.id}.${today.value}`
-    : null
+  return babies.current ? `pequedex.dismissedAlerts.${babies.current.id}.${today.value}` : null
 }
 
 function loadDismissedAlerts() {
@@ -1342,9 +1340,10 @@ function entryEndTimeFor(entry: TimelineEntry): string | undefined {
 async function onDeleteEntry(entry: (typeof babies.timeline)[number]) {
   const key = entry.type === 'diaper_change' ? 'diaper' : entry.type
 
-  // Todavía en la cola sin conexión: se quita de la cola, sin servidor.
+  // Todavía en la cola sin conexión: se quita de ella (y del servidor, si ya se
+  // estaba enviando).
   if (entry.pending) {
-    babies.removeQueued(entry.pending)
+    babies.deleteQueued(entry.pending)
     toast.show(t(`dashboard.toastRemoved.${key}`))
     return
   }

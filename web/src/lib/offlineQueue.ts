@@ -22,6 +22,15 @@ export interface QueuedLog {
   type: QueuedLogType
   payload: Record<string, unknown>
   queuedAt: string
+  /** Ya se intentó enviar alguna vez: aunque no llegara respuesta (tiempo agotado,
+   * corte), puede que el servidor lo tenga guardado. */
+  attempted?: boolean
+  /** Borrado por el usuario después de un intento de envío. No se ve, pero sigue en la
+   * cola: hay que averiguar si llegó a guardarse para borrarlo también del servidor. */
+  discarded?: boolean
+  /** Cambiado después de un intento de envío: si el servidor ya lo tenía, el reenvío
+   * devuelve la versión antigua y hay que mandar el cambio aparte. */
+  editedAfterAttempt?: boolean
 }
 
 export const OFFLINE_QUEUE_KEY = 'pequedex.offlineQueue'
@@ -255,18 +264,25 @@ export function pendingEntry(log: QueuedLog): TimelineEntry {
 
 /** Añade a una lista de la línea temporal las entradas en cola de ese
  * bebé que todavía no estén (ordenadas por fecha, la más reciente
- * primero, igual que la del servidor). */
+ * primero, igual que la del servidor). Un envío sin respuesta pudo guardarse
+ * igualmente: si la lista del servidor ya trae ese registro (mismo
+ * `client_uuid`) se pinta solo el de la cola, que tiene los últimos cambios, y si
+ * se borró mientras tanto, ninguno de los dos. */
 export function withPendingEntries(
   timeline: TimelineEntry[],
   queue: QueuedLog[],
   babyId: number,
 ): TimelineEntry[] {
-  const pending = queue
-    .filter((log) => log.babyId === babyId)
-    .map(pendingEntry)
-    .filter((entry) => !timeline.some((e) => e.pending === entry.pending))
-  if (pending.length === 0) return timeline
-  return [...timeline, ...pending].sort(
+  const mine = queue.filter((log) => log.babyId === babyId)
+  if (mine.length === 0) return timeline
+
+  const queued = new Set(mine.map((log) => log.clientUuid))
+  const confirmed = timeline.filter((entry) => {
+    const uuid = entry.pending ?? (entry.data as { client_uuid?: string | null }).client_uuid
+    return !uuid || !queued.has(uuid)
+  })
+  const pending = mine.filter((log) => !log.discarded).map(pendingEntry)
+  return [...confirmed, ...pending].sort(
     (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime(),
   )
 }

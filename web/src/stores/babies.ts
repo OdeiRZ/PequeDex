@@ -1279,7 +1279,11 @@ export const useBabiesStore = defineStore('babies', {
         const updates = [...this.offlineUpdates]
         if (logs.length === 0 && updates.length === 0) break
 
-        for (const log of logs) {
+        for (const { clientUuid } of logs) {
+          // Se relee la cola: mientras se enviaban los anteriores este se pudo borrar
+          // (ya no está) o editar.
+          const log = this.markAttempted(clientUuid)
+          if (!log) continue
           const sentPayload = JSON.stringify(log.payload)
           try {
             const { data } = await apiClient.post(
@@ -1287,6 +1291,13 @@ export const useBabiesStore = defineStore('babies', {
               { ...log.payload, client_uuid: log.clientUuid },
               request,
             )
+            if (this.isDiscarded(log.clientUuid)) {
+              // Borrado mientras viajaba (o tras un intento sin respuesta): ya se sabe
+              // su id, así que se borra del servidor en la siguiente vuelta.
+              this.queueDelete(log.type, data.data.id, log.babyId)
+              this.removeQueued(log.clientUuid)
+              continue
+            }
             this.carryOverEditsMadeWhileSending(log, sentPayload, data.data?.id)
             this.removeQueued(log.clientUuid)
             if (this.current?.id === log.babyId) this.applyCreatedLog(log.type, data.data)
@@ -1296,7 +1307,10 @@ export const useBabiesStore = defineStore('babies', {
               offline = true
               break
             }
+            const discarded = this.isDiscarded(log.clientUuid)
             this.removeQueued(log.clientUuid)
+            // Rechazado y además ya borrado: no hay nada que avisar.
+            if (discarded) continue
             reject(`create:${log.clientUuid}`, error)
           }
         }
@@ -1340,13 +1354,16 @@ export const useBabiesStore = defineStore('babies', {
     /** Si mientras se enviaba un alta se le hizo un cambio (p. ej. "Finalizar"
      * un sueño que aún estaba en la cola), el servidor la recibió SIN ese cambio
      * y quitar el alta de la cola lo perdería: se convierte en un cambio
-     * pendiente sobre el registro ya creado (se envía en la siguiente vuelta). */
+     * pendiente sobre el registro ya creado (se envía en la siguiente vuelta).
+     * Igual si se cambió tras un intento sin respuesta: puede que el servidor ya
+     * tuviera el alta original, y entonces el reenvío no la actualiza. */
     carryOverEditsMadeWhileSending(log: QueuedLog, sentPayload: string, newId: unknown) {
       if (log.type !== 'feed' && log.type !== 'sleep') return
       if (typeof newId !== 'number') return
 
       const latest = this.offlineQueue.find((l) => l.clientUuid === log.clientUuid)
-      if (!latest || JSON.stringify(latest.payload) === sentPayload) return
+      if (!latest) return
+      if (!latest.editedAfterAttempt && JSON.stringify(latest.payload) === sentPayload) return
 
       const update: QueuedUpdate = {
         babyId: log.babyId,
@@ -1365,9 +1382,9 @@ export const useBabiesStore = defineStore('babies', {
     /** Sin red al borrar algo ya guardado: el borrado queda en cola (la
      * entrada ya se quitó de la vista) y sustituye cualquier cambio
      * pendiente de ese registro. */
-    queueDelete(type: QueuedLogType, targetId: number) {
+    queueDelete(type: QueuedLogType, targetId: number, babyId?: number) {
       const update: QueuedUpdate = {
-        babyId: this.current!.id,
+        babyId: babyId ?? this.current!.id,
         type,
         targetId,
         action: 'delete',
@@ -1499,13 +1516,52 @@ export const useBabiesStore = defineStore('babies', {
       }
     },
 
+    /** Borra un registro que todavía está en la cola. Si nunca se intentó enviar basta
+     * con quitarlo. Si se intentó, el servidor puede tenerlo ya (o estar guardándolo
+     * ahora mismo): se oculta y se deja marcado para que el envío lo borre también
+     * allí; si no, reaparecía en cuanto llegaba la respuesta. */
+    deleteQueued(clientUuid: string) {
+      const log = this.offlineQueue.find((l) => l.clientUuid === clientUuid)
+      if (!log?.attempted) {
+        this.removeQueued(clientUuid)
+        return
+      }
+
+      this.offlineQueue = this.offlineQueue.map((l) =>
+        l.clientUuid === clientUuid ? { ...l, discarded: true } : l,
+      )
+      saveQueue(this.offlineQueue)
+      this.hidePendingEntry(clientUuid)
+      void this.flushOfflineQueue()
+    },
+
+    /** Deja constancia, antes de enviarlo, de que el servidor puede llegar a tenerlo.
+     * Devuelve el registro tal como está ahora en la cola, o undefined si ya no está. */
+    markAttempted(clientUuid: string): QueuedLog | undefined {
+      const log = this.offlineQueue.find((l) => l.clientUuid === clientUuid)
+      if (!log || log.attempted) return log
+
+      const marked: QueuedLog = { ...log, attempted: true }
+      this.offlineQueue = this.offlineQueue.map((l) => (l.clientUuid === clientUuid ? marked : l))
+      saveQueue(this.offlineQueue)
+      return marked
+    },
+
+    isDiscarded(clientUuid: string): boolean {
+      return this.offlineQueue.some((l) => l.clientUuid === clientUuid && l.discarded === true)
+    },
+
+    hidePendingEntry(clientUuid: string) {
+      const keep = (entry: TimelineEntry) => entry.pending !== clientUuid
+      this.timeline = this.timeline.filter(keep)
+      this.dayTimeline = this.dayTimeline.filter(keep)
+    },
+
     removeQueued(clientUuid: string) {
       queueDrainEpoch++
       this.offlineQueue = this.offlineQueue.filter((log) => log.clientUuid !== clientUuid)
       saveQueue(this.offlineQueue)
-      const keep = (entry: TimelineEntry) => entry.pending !== clientUuid
-      this.timeline = this.timeline.filter(keep)
-      this.dayTimeline = this.dayTimeline.filter(keep)
+      this.hidePendingEntry(clientUuid)
     },
 
     /** Cambia un registro todavía en cola (p.ej. "Finalizar" un sueño
@@ -1513,7 +1569,11 @@ export const useBabiesStore = defineStore('babies', {
     updateQueued(tempId: number, patch: Record<string, unknown>) {
       const log = this.offlineQueue.find((l) => l.tempId === tempId)
       if (!log) return
-      const updated: QueuedLog = { ...log, payload: { ...log.payload, ...patch } }
+      const updated: QueuedLog = {
+        ...log,
+        payload: { ...log.payload, ...patch },
+        ...(log.attempted ? { editedAfterAttempt: true } : {}),
+      }
       this.offlineQueue = this.offlineQueue.map((l) => (l.tempId === tempId ? updated : l))
       saveQueue(this.offlineQueue)
       this.timeline = upsertTimelineEntry(

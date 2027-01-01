@@ -80,6 +80,20 @@ describe('pending entries', () => {
     expect(merged.map((e) => e.pending ?? 'server')).toEqual(['server', 'uuid-1'])
   })
 
+  it('paints once a log the server already has, and not at all if it was deleted', () => {
+    const saved = [
+      {
+        ...pendingEntry(log()),
+        pending: undefined,
+        data: { ...pendingEntry(log()).data, id: 31, client_uuid: 'uuid-1' },
+      },
+    ] as unknown as TimelineEntry[]
+
+    expect(withPendingEntries(saved, [log()], 7).map((e) => e.pending)).toEqual(['uuid-1'])
+    expect(withPendingEntries(saved, [log({ discarded: true })], 7)).toEqual([])
+    expect(withPendingEntries(saved, [], 7)).toBe(saved)
+  })
+
   it('builds the endpoint for each type', () => {
     expect(endpointFor({ babyId: 7, type: 'diaper_change' })).toBe('/babies/7/diaper-changes')
     expect(endpointFor({ babyId: 7, type: 'temperature' })).toBe('/babies/7/temperatures')

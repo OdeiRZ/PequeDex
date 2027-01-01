@@ -18,6 +18,7 @@ import {
   MIN_ACTION_BAR_CATEGORIES,
   type Category,
 } from '@/lib/category'
+import { requestErrorMessage } from '@/lib/api'
 import { storeLocale } from '@/i18n'
 
 // Mounted once in App.vue, a sibling of AppHeader (which opens this via
@@ -104,8 +105,8 @@ async function onSubmitProfile() {
     justSavedProfileTimer = setTimeout(() => {
       justSavedProfile.value = false
     }, 1300)
-  } catch {
-    toast.show(t('profile.saveError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('profile.saveError')), 'error')
   } finally {
     savingProfile.value = false
   }
@@ -129,8 +130,8 @@ async function onSubmitPassword() {
     justSavedPasswordTimer = setTimeout(() => {
       justSavedPassword.value = false
     }, 1300)
-  } catch {
-    toast.show(t('profile.passwordError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('profile.passwordError')), 'error')
   } finally {
     savingPassword.value = false
   }
@@ -158,8 +159,8 @@ async function onExportData() {
     link.click()
     URL.revokeObjectURL(url)
     exportedData.value = true
-  } catch {
-    toast.show(t('profile.yourData.exportError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('profile.yourData.exportError')), 'error')
   } finally {
     exportingData.value = false
   }
@@ -180,8 +181,8 @@ async function onDeleteAccount() {
     ui.closeAccountSheet()
     toast.show(t('profile.yourData.deleted'))
     await router.push({ name: 'welcome' })
-  } catch {
-    toast.show(t('profile.yourData.deleteError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('profile.yourData.deleteError')), 'error')
   } finally {
     deletingAccount.value = false
   }
@@ -200,8 +201,8 @@ async function onAvatarSelected(event: Event) {
   try {
     await auth.uploadAvatar(file)
     toast.show(t('profile.toastAvatarSaved'))
-  } catch {
-    toast.show(t('profile.avatarError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('profile.avatarError')), 'error')
   } finally {
     uploadingAvatar.value = false
     ;(event.target as HTMLInputElement).value = ''
@@ -214,8 +215,8 @@ async function onRemoveAvatar() {
   try {
     await auth.removeAvatar()
     toast.show(t('profile.toastAvatarRemoved'))
-  } catch {
-    toast.show(t('profile.avatarError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('profile.avatarError')), 'error')
   } finally {
     uploadingAvatar.value = false
   }
@@ -591,6 +592,7 @@ watch(
 
     profileName.value = auth.user?.name ?? ''
     profileEmail.value = auth.user?.email ?? ''
+    profileCurrentPassword.value = ''
     currentPassword.value = ''
     newPassword.value = ''
     newPasswordConfirmation.value = ''

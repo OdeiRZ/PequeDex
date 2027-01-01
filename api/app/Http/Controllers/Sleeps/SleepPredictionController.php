@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Sleeps;
 use App\Http\Controllers\Controller;
 use App\Models\Baby;
 use App\Services\Sleep\SleepPatternPredictor;
+use App\Services\Support\ClientTimezone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -20,10 +21,7 @@ class SleepPredictionController extends Controller
     {
         $this->authorize('view', $baby);
 
-        $timezone = $request->query('tz');
-        if (! is_string($timezone) || ! in_array($timezone, timezone_identifiers_list(), true)) {
-            $timezone = 'UTC';
-        }
+        $timezone = ClientTimezone::resolve($request->query('tz'));
 
         return response()->json(['data' => SleepPatternPredictor::predict($baby, $timezone)]);
     }

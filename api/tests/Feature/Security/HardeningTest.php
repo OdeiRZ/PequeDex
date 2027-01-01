@@ -126,3 +126,35 @@ it('rate-limits the PDF exports', function () {
 
     $this->withToken($token)->postJson("/api/babies/{$baby->id}/stats/export", [])->assertStatus(429);
 });
+
+it('counts each limited route on its own, so saving milestones does not lock the password form', function () {
+    $user = User::factory()->create(['password' => Hash::make('contraseña-vieja')]);
+    $this->actingAs($user, 'sanctum');
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
+
+    foreach (range(1, 6) as $i) {
+        $this->postJson("/api/babies/{$baby->id}/milestones", [
+            'achieved_at' => now()->toDateString(),
+            'title' => "Hito {$i}",
+        ])->assertCreated();
+    }
+
+    $this->putJson('/api/user/password', [
+        'current_password' => 'contraseña-vieja',
+        'password' => 'contraseña-nueva',
+        'password_confirmation' => 'contraseña-nueva',
+    ])->assertSuccessful();
+});
+
+it('answers 404, not a database error, for an id that cannot exist', function (string $path) {
+    $user = actingAsUser();
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
+
+    $this->getJson(str_replace('{baby}', (string) $baby->id, $path))->assertNotFound();
+})->with([
+    '/api/babies/99999999999999999999',
+    '/api/babies/abc/timeline',
+    '/api/babies/99999999999999999999/bootstrap',
+]);

@@ -3,12 +3,22 @@
 namespace App\Http\Requests\Auth;
 
 use App\Http\Requests\Concerns\NormalizesEmail;
+use App\Http\Requests\Concerns\NormalizesInviteCode;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
 
 class RegisterRequest extends FormRequest
 {
-    use NormalizesEmail;
+    use NormalizesEmail {
+        prepareForValidation as normalizeEmail;
+    }
+    use NormalizesInviteCode;
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeEmail();
+        $this->normalizeInviteCode();
+    }
 
     public function authorize(): bool
     {

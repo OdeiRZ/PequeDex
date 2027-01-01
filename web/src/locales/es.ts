@@ -5,6 +5,10 @@ export default {
   common: {
     loading: 'Cargando...',
     loadError: 'No se ha podido cargar. Puede que la API esté despertando tras un rato inactiva.',
+    networkError: 'Sin conexión. Comprueba tu red e inténtalo de nuevo.',
+    tooManyRequests: 'Demasiados intentos seguidos. Espera un minuto y vuelve a probar.',
+    serverError:
+      'El servidor no responde ahora mismo. Puede estar despertando: inténtalo de nuevo en medio minuto.',
     retry: 'Reintentar',
     logout: 'Cerrar sesión',
     logoutPending:

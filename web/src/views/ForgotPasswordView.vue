@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { connectionErrorMessage } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -19,8 +20,8 @@ async function onSubmit() {
   try {
     await auth.forgotPassword(email.value)
     submitted.value = true
-  } catch {
-    error.value = t('auth.forgotPassword.genericError')
+  } catch (err) {
+    error.value = connectionErrorMessage(err) ?? t('auth.forgotPassword.genericError')
   } finally {
     submitting.value = false
   }

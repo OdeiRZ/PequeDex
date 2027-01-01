@@ -101,3 +101,12 @@ it('rejects the bootstrap for a baby the user is not linked to', function () {
 
     $this->getJson("/api/babies/{$baby->id}/bootstrap")->assertForbidden();
 });
+
+it('rejects malformed parameters with a validation error', function () {
+    $user = actingAsUser();
+    $baby = bootstrapBaby($user);
+
+    $this->getJson("/api/babies/{$baby->id}/bootstrap?since[]=x&tz[]=y")
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['since', 'tz']);
+});

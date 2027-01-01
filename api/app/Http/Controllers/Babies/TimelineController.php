@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\HandlesEtags;
 use App\Http\Controllers\Controller;
 use App\Models\Baby;
 use App\Services\Support\BabyActivityVersion;
+use App\Services\Support\ClientTimezone;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,7 +44,9 @@ class TimelineController extends Controller
      * range starts a day early to catch a sleep that began the day
      * before and spans into this one - DailyRhythm.vue's own clipping
      * logic on the frontend narrows everything down to the exact
-     * [00:00, 24:00) window from there.
+     * [00:00, 24:00) window from there. `tz` is the caregiver's timezone:
+     * their day is not the UTC one, and west of Greenwich the evening falls
+     * on the next UTC day, so without it those entries were missing.
      */
     public function index(Request $request, Baby $baby): JsonResponse
     {
@@ -79,7 +82,11 @@ class TimelineController extends Controller
             return null;
         }
 
-        return '"'.md5((string) json_encode([$request->query('date'), $request->query('limit'), $versions])).'"';
+        // La zona solo cambia la respuesta al pedir un día concreto: sin él, la huella
+        // tiene que ser la misma que devuelve el arranque (que sí manda `tz`).
+        $date = $request->query('date');
+
+        return '"'.md5((string) json_encode([$date, $date ? $request->query('tz') : null, $request->query('limit'), $versions])).'"';
     }
 
     private function entries(Request $request, Baby $baby): JsonResponse
@@ -89,8 +96,9 @@ class TimelineController extends Controller
         $date = $request->query('date');
 
         if ($date) {
-            $dayStart = Carbon::parse($date)->startOfDay();
-            $dayEnd = Carbon::parse($date)->endOfDay();
+            $timezone = ClientTimezone::resolve($request->query('tz'));
+            $dayStart = Carbon::parse($date, $timezone)->startOfDay()->utc();
+            $dayEnd = Carbon::parse($date, $timezone)->endOfDay()->utc();
             $rangeStart = $dayStart->copy()->subDay();
 
             $entries = collect()

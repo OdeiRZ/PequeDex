@@ -96,3 +96,23 @@ export function extractValidationMessage(error: unknown): string | null {
 
   return firstFieldMessage ?? error.response.data?.message ?? null
 }
+
+/**
+ * El mensaje para un fallo que no es culpa de lo escrito: sin conexión, demasiados
+ * intentos seguidos o el servidor caído. `null` si no es ninguno de ellos, y entonces
+ * decide quien llama (validación, contraseña incorrecta...). Sin esto, el login decía
+ * "contraseña incorrecta" también sin cobertura o con la API despertando.
+ */
+export function connectionErrorMessage(error: unknown): string | null {
+  if (!axios.isAxiosError(error)) return null
+  const { t } = i18n.global
+  if (!error.response) return t('common.networkError')
+  if (error.response.status === 429) return t('common.tooManyRequests')
+  if (error.response.status >= 500) return t('common.serverError')
+  return null
+}
+
+/** El motivo concreto que se pueda dar (conexión, límite o validación) o `fallback`. */
+export function requestErrorMessage(error: unknown, fallback: string): string {
+  return connectionErrorMessage(error) ?? extractValidationMessage(error) ?? fallback
+}

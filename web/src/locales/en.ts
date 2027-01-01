@@ -5,6 +5,10 @@ export default {
   common: {
     loading: 'Loading...',
     loadError: 'Could not load. The API may be waking up after a while idle.',
+    networkError: 'No connection. Check your network and try again.',
+    tooManyRequests: 'Too many attempts in a row. Wait a minute and try again.',
+    serverError:
+      'The server is not responding right now. It may be waking up: try again in half a minute.',
     retry: 'Retry',
     logout: 'Log out',
     logoutPending:

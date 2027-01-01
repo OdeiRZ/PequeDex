@@ -84,9 +84,27 @@ it('includes a sleep from the day before that spans into the requested day', fun
 
 it('rejects a malformed date with a 422 instead of a 500', function () {
     $user = actingAsUser();
-    $baby = babyFor($user);
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
 
     $this->getJson("/api/babies/{$baby->id}/timeline?date=basura")
         ->assertUnprocessable()
         ->assertJsonValidationErrors('date');
+});
+
+it('uses the day of the caregiver, not the UTC one, when it knows their timezone', function () {
+    $user = actingAsUser();
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
+
+    // Las 20:00 del día 10 en Bogotá (UTC-5) ya son la 01:00 del día 11 en UTC.
+    $evening = Feed::factory()->for($baby)->for($user, 'loggedBy')->create(['started_at' => '2026-12-11 01:00:00']);
+    // Las 06:00 del 11 en Bogotá: otro día.
+    $nextMorning = Feed::factory()->for($baby)->for($user, 'loggedBy')->create(['started_at' => '2026-12-11 11:00:00']);
+
+    $ids = fn (string $tz) => $this->getJson("/api/babies/{$baby->id}/timeline?date=2026-12-10&tz={$tz}")
+        ->assertOk()->json('data.*.data.id');
+
+    expect($ids('America/Bogota'))->toBe([$evening->id])
+        ->and($ids('No/Existe'))->toBe([]);
 });

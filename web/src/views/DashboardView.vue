@@ -78,7 +78,7 @@ import {
   toDateOnlyString,
   todayDateOnlyString,
 } from '@/lib/localDate'
-import { apiClient, extractValidationMessage } from '@/lib/api'
+import { apiClient, connectionErrorMessage, extractValidationMessage } from '@/lib/api'
 import {
   entryCategory,
   entryDiaperSizeLabel,
@@ -440,8 +440,8 @@ async function onJoinBaby() {
     )
     closeSheet()
     await loadCurrentBaby()
-  } catch {
-    joinError.value = t('dashboard.onboarding.joinError')
+  } catch (error) {
+    joinError.value = connectionErrorMessage(error) ?? t('dashboard.onboarding.joinError')
   } finally {
     joiningBaby.value = false
   }

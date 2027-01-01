@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { connectionErrorMessage } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import PasswordField from '@/components/PasswordField.vue'
 
@@ -33,8 +34,8 @@ async function onSubmit() {
       password_confirmation: passwordConfirmation.value,
     })
     submitted.value = true
-  } catch {
-    error.value = t('auth.resetPassword.genericError')
+  } catch (err) {
+    error.value = connectionErrorMessage(err) ?? t('auth.resetPassword.genericError')
   } finally {
     submitting.value = false
   }

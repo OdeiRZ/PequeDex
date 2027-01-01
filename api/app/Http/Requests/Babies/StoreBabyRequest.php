@@ -20,8 +20,9 @@ class StoreBabyRequest extends FormRequest
     {
         return [
             'name' => ['nullable', 'string', 'max:255'],
-            'due_date' => ['nullable', 'date'],
-            'birth_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', 'date', 'after:1900-01-01', 'before_or_equal:+2 years'],
+            // Hasta mañana: en UTC todavía puede ser "ayer" para quien registra un nacimiento de hoy.
+            'birth_date' => ['nullable', 'date', 'after:1900-01-01', 'before_or_equal:tomorrow'],
             // Optional even at creation time - not every family knows or
             // wants to say it yet. Growth percentiles just aren't shown
             // until it's set (see WhoGrowthStandards).

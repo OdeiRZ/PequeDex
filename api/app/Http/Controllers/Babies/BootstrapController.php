@@ -46,6 +46,7 @@ class BootstrapController extends Controller
     public function show(Request $request, Baby $baby): JsonResponse
     {
         $this->authorize('view', $baby);
+        $request->validate(['since' => ['nullable', 'string', 'date'], 'tz' => ['nullable', 'string']]);
 
         $etag = $this->etag($baby, $request);
         if ($etag !== null && $this->etagMatches($request->header('If-None-Match'), $etag)) {

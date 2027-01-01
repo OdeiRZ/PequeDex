@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { connectionErrorMessage } from '@/lib/api'
 import PasswordField from '@/components/PasswordField.vue'
 
 const router = useRouter()
@@ -21,8 +22,8 @@ async function onSubmit() {
   try {
     await auth.login({ email: email.value, password: password.value })
     router.push({ name: 'dashboard' })
-  } catch {
-    error.value = t('auth.login.error')
+  } catch (err) {
+    error.value = connectionErrorMessage(err) ?? t('auth.login.error')
   } finally {
     submitting.value = false
   }

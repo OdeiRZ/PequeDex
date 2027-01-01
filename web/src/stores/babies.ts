@@ -1167,7 +1167,7 @@ export const useBabiesStore = defineStore('babies', {
       const requestId = ++dayTimelineRequestId
       const babyId = this.current.id
       const { data } = await apiClient.get(`/babies/${babyId}/timeline`, {
-        params: { date },
+        params: { date, tz: Intl.DateTimeFormat().resolvedOptions().timeZone },
       })
       if (requestId !== dayTimelineRequestId || this.current?.id !== babyId) {
         return

@@ -2,10 +2,18 @@
 
 namespace App\Http\Requests\Babies;
 
+use App\Http\Requests\Concerns\NormalizesInviteCode;
 use Illuminate\Foundation\Http\FormRequest;
 
 class JoinBabyRequest extends FormRequest
 {
+    use NormalizesInviteCode;
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeInviteCode();
+    }
+
     public function authorize(): bool
     {
         return true;

@@ -28,15 +28,25 @@ use App\Http\Middleware\EnsureEmailIsVerifiedWhenRequired;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
+// Los identificadores son números: uno de otra forma (o tan largo que no cabe en un
+// bigint) no existe, y tiene que ser un 404 y no un error de PostgreSQL (500).
+Route::patterns(array_fill_keys([
+    'baby', 'feed', 'sleep', 'contraction', 'diaperChange', 'vaccination', 'checkup',
+    'temperature', 'growthMeasurement', 'milestone',
+], '[0-9]{1,18}'));
+
+// Cada `throttle:N,1` lleva un nombre propio (tercer parámetro). Sin él la clave es solo
+// el usuario y todas las rutas comparten contador: guardar seis hitos en un minuto
+// dejaba sin poder cambiar la contraseña ni la foto.
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1,register');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
-Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:6,1');
-Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1');
+Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:6,1,forgot-password');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1,reset-password');
 // Confirmar el email desde el enlace del correo: sin sesión (puede abrirse en otro
 // dispositivo); la protege la firma, relativa por si el host público difiere del
 // que ve el servidor detrás de Render.
 Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
-    ->middleware(['signed:relative', 'throttle:6,1'])
+    ->middleware(['signed:relative', 'throttle:6,1,email-verify'])
     ->name('verification.verify');
 
 // Techo general por usuario, muy por encima del uso normal (el sondeo del
@@ -44,7 +54,7 @@ Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 've
 // exige el email confirmado si REQUIRE_EMAIL_VERIFICATION está activo (apagado
 // por defecto, ver config/auth.php).
 Route::middleware(['auth:sanctum', 'throttle:api', EnsureEmailIsVerifiedWhenRequired::class])->group(function () {
-    Route::post('/email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:6,1');
+    Route::post('/email/verification-notification', [EmailVerificationController::class, 'resend'])->middleware('throttle:6,1,email-resend');
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', fn (Request $request) => $request->user());
     Route::put('/user', [ProfileController::class, 'update']);
@@ -61,21 +71,21 @@ Route::middleware(['auth:sanctum', 'throttle:api', EnsureEmailIsVerifiedWhenRequ
     Route::put('/user/alerts', [ProfileController::class, 'updateAlertsEnabled']);
     Route::put('/user/temperature-panel', [ProfileController::class, 'updateTemperaturePanelEnabled']);
     Route::put('/user/milestones', [ProfileController::class, 'updateMilestonesEnabled']);
-    Route::put('/user/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1');
+    Route::put('/user/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1,password');
     // Borrado de cuenta (pide la contraseña) y exportación de todos los datos.
-    Route::delete('/user', [ProfileController::class, 'destroy'])->middleware('throttle:6,1');
+    Route::delete('/user', [ProfileController::class, 'destroy'])->middleware('throttle:6,1,account-delete');
     Route::get('/user/export', [AccountExportController::class, 'show'])->middleware('throttle:exports');
-    Route::post('/user/avatar', [ProfileController::class, 'updateAvatar'])->middleware('throttle:6,1');
+    Route::post('/user/avatar', [ProfileController::class, 'updateAvatar'])->middleware('throttle:6,1,avatar');
     Route::delete('/user/avatar', [ProfileController::class, 'deleteAvatar']);
 
     Route::get('/babies', [BabyController::class, 'index']);
     // Throttled like the other write endpoints (hallazgo de una auditoría de
     // seguridad: era el único endpoint de escritura sin ningún límite).
-    Route::post('/babies', [BabyController::class, 'store'])->middleware('throttle:10,1');
+    Route::post('/babies', [BabyController::class, 'store'])->middleware('throttle:10,1,baby-store');
     // Throttled like the other secret-guessing surfaces (login, password) -
     // the invite code's keyspace (32^8) makes brute-forcing impractical on
     // its own, but this was the one such endpoint with no rate limit at all.
-    Route::post('/babies/join', [BabyController::class, 'join'])->middleware('throttle:10,1');
+    Route::post('/babies/join', [BabyController::class, 'join'])->middleware('throttle:10,1,baby-join');
     Route::get('/babies/{baby}', [BabyController::class, 'show']);
     Route::put('/babies/{baby}', [BabyController::class, 'update']);
     Route::delete('/babies/{baby}/leave', [BabyController::class, 'leave']);
@@ -138,14 +148,14 @@ Route::middleware(['auth:sanctum', 'throttle:api', EnsureEmailIsVerifiedWhenRequ
     Route::put('/babies/{baby}/vitamin-d-doses', [VitaminDDoseController::class, 'upsert']);
 
     Route::get('/babies/{baby}/milestones', [MilestoneController::class, 'index']);
-    Route::post('/babies/{baby}/milestones', [MilestoneController::class, 'store'])->middleware('throttle:20,1');
+    Route::post('/babies/{baby}/milestones', [MilestoneController::class, 'store'])->middleware('throttle:20,1,milestone-store');
     // POST, not PUT: a multipart request carrying a replacement photo file
     // needs Laravel's method-spoofing (_method=PUT in the form body) to
     // reach a PUT route at all - PHP itself never parses a PUT request's
     // multipart body into $_FILES, only POST's. Simpler to just route the
     // edit as POST directly than to rely on every client remembering to
     // spoof it.
-    Route::post('/babies/{baby}/milestones/{milestone}', [MilestoneController::class, 'update'])->middleware('throttle:20,1');
+    Route::post('/babies/{baby}/milestones/{milestone}', [MilestoneController::class, 'update'])->middleware('throttle:20,1,milestone-update');
     Route::delete('/babies/{baby}/milestones/{milestone}', [MilestoneController::class, 'destroy']);
     Route::post('/babies/{baby}/milestones/{milestone}/like', [MilestoneController::class, 'toggleLike']);
 });

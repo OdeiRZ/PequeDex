@@ -20,8 +20,9 @@ class UpdateBabyRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'due_date' => ['sometimes', 'nullable', 'date'],
-            'birth_date' => ['sometimes', 'nullable', 'date'],
+            'due_date' => ['sometimes', 'nullable', 'date', 'after:1900-01-01', 'before_or_equal:+2 years'],
+            // Hasta mañana: en UTC todavía puede ser "ayer" para quien registra un nacimiento de hoy.
+            'birth_date' => ['sometimes', 'nullable', 'date', 'after:1900-01-01', 'before_or_equal:tomorrow'],
             'sex' => ['sometimes', 'nullable', Rule::enum(BabySex::class)],
             'water_broke_at' => ['sometimes', 'nullable', 'date'],
         ];

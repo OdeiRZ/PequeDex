@@ -296,3 +296,29 @@ it('rejects deleting a baby the user is not linked to', function () {
 
     expect(Baby::find($baby->id))->not->toBeNull();
 });
+
+it('accepts the invite code in lowercase, with spaces or with dashes', function (callable $write) {
+    $baby = Baby::factory()->create();
+    $baby->users()->attach(User::factory()->create());
+    $joiner = actingAsUser();
+
+    $this->postJson('/api/babies/join', ['invite_code' => $write($baby->invite_code)])->assertOk();
+
+    expect($baby->users()->whereKey($joiner->id)->exists())->toBeTrue();
+})->with([
+    'minúsculas' => [fn (string $code) => strtolower($code)],
+    'con espacios' => [fn (string $code) => ' '.chunk_split($code, 4, ' ')],
+    'con guion' => [fn (string $code) => substr($code, 0, 4).'-'.substr($code, 4)],
+]);
+
+it('rejects impossible birth and due dates', function (string $field, string $date) {
+    $user = actingAsUser();
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
+
+    $this->putJson("/api/babies/{$baby->id}", [$field => $date])->assertJsonValidationErrorFor($field);
+})->with([
+    ['birth_date', '9999-12-31'],
+    ['birth_date', '1800-01-01'],
+    ['due_date', '9999-12-31'],
+]);

@@ -258,6 +258,7 @@ export default {
     },
   },
   stats: {
+    partialLoadError: 'Some data could not be loaded: this page may be missing something.',
     title: 'Statistics',
     linkCardTitle: 'Statistics',
     linkCardBody: 'Sleep, feeding and diaper patterns.',
@@ -738,11 +739,15 @@ export default {
       close: 'Close',
       counter: '{current} of {total}',
     },
+    babyDataMissing:
+      "Could not load {name}'s data. You can keep logging: it will be sent once you are back online.",
     rhythm: {
       title: "Today's rhythm",
       now: 'now',
       empty: 'Nothing logged yet today.',
       emptyOtherDay: 'Nothing logged that day.',
+      dayLoading: 'Loading that day…',
+      dayError: 'Could not load that day.',
       prevDay: 'Previous day',
       nextDay: 'Next day',
       pickDay: 'Pick a day',

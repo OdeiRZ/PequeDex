@@ -22,6 +22,8 @@ const props = defineProps<{
   isBirthDay: boolean
   /** "YYYY-MM-DD" del primer día al que se puede ir (el nacimiento); sin él, sin tope. */
   minDay?: string
+  /** Qué decir en lugar de "no hay nada registrado" (el día aún no se ha cargado). */
+  emptyText?: string
 }>()
 
 const emit = defineEmits<{ prev: []; next: []; select: [day: string] }>()
@@ -458,7 +460,9 @@ watch(
       </div>
     </template>
     <p v-else class="py-2 text-center text-sm text-text-muted">
-      {{ isToday ? t('dashboard.rhythm.empty') : t('dashboard.rhythm.emptyOtherDay') }}
+      {{
+        emptyText ?? (isToday ? t('dashboard.rhythm.empty') : t('dashboard.rhythm.emptyOtherDay'))
+      }}
     </p>
   </section>
 </template>

@@ -76,9 +76,21 @@ watch(pendingCount, (now, before) => {
   if (now > before) sync?.notifyPending()
 })
 
+// Un registro que el servidor rechaza al enviarlo por detrás (p. ej. una fecha que ya
+// no es válida) puede llegar cuando quien lo guardó ya está en otra pantalla: se avisa
+// desde aquí, no solo con la de inicio abierta.
+watch(
+  () => babies.rejectedNotice,
+  (now, before) => {
+    const count = now - before
+    if (count > 0) toast.show(t('offline.rejected', { count }, count), 'error')
+  },
+)
+
 // Lo que el servidor rechaza de los cambios enviados por detrás (ver
 // stores/pendingWrites.ts) ya no se corresponde con lo pintado: se avisa y se
-// vuelve a leer lo guardado.
+// vuelve a leer lo guardado. Sin condicional: en el servidor no ha cambiado nada, y un
+// 304 dejaría en pantalla el cambio que acaba de rechazar.
 watch(
   () => pendingWrites.rejectedNotice,
   (now, before) => {
@@ -86,6 +98,7 @@ watch(
     if (count <= 0) return
     toast.show(t('offline.rejected', { count }, count), 'error')
     void auth.fetchCurrentUser()
+    babies.bootstrapEtag = null
     void babies.fetchBootstrap().catch(() => {})
   },
 )

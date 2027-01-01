@@ -26,14 +26,24 @@ const { t, locale } = useI18n()
 const dateLocale = computed(() => (locale.value === 'es' ? 'es-ES' : 'en-GB'))
 const loading = ref(true)
 
-onMounted(async () => {
+// Sin conexión se enseña lo que ya se tenga (viene también con el Dashboard); solo si no
+// hay nada que enseñar se dice que no se ha podido cargar.
+const loadFailed = ref(false)
+
+async function load() {
+  loading.value = true
+  loadFailed.value = false
   try {
     if (!babies.current) await babies.fetchCurrent()
     await babies.fetchVaccinations()
+  } catch {
+    loadFailed.value = babies.vaccinations.length === 0
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
 
 const groups = computed(() => groupVaccinations(babies.vaccinations, t('vaccinations.customGroup')))
 
@@ -223,6 +233,15 @@ async function onDeleteCheckup() {
     >
       <AppMark full wiggle-toes beat-heart :size="72" />
       {{ t('common.loading') }}
+    </div>
+
+    <div
+      v-else-if="loadFailed"
+      role="alert"
+      class="flex flex-1 flex-col items-center justify-center gap-4 text-center"
+    >
+      <p class="text-sm font-medium text-danger">{{ t('common.loadError') }}</p>
+      <button type="button" class="btn-primary" @click="load">{{ t('common.retry') }}</button>
     </div>
 
     <p

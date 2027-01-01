@@ -70,9 +70,13 @@ const enabledCategories = computed<Category[]>(
 )
 
 const loading = ref(true)
+// Algo no se ha podido traer (sin conexión, la API despertando): sin este aviso, lo que
+// falta se leía como "todavía no hay datos suficientes".
+const loadFailed = ref(false)
 
-onMounted(async () => {
+async function load() {
   loading.value = true
+  loadFailed.value = false
   try {
     // Al navegar desde el Dashboard, `babies.current` ya está cargado
     // (el propio Dashboard llama a `fetchCurrent()` en su `onMounted`).
@@ -84,7 +88,7 @@ onMounted(async () => {
     if (!babies.current) {
       await babies.fetchCurrent()
     }
-    await Promise.all([
+    const results = await Promise.allSettled([
       babies.fetchStatsData(),
       babies.fetchGrowthMeasurements(),
       // Las bandas de la OMS son un extra: si fallan, la gráfica sale
@@ -94,10 +98,15 @@ onMounted(async () => {
       babies.fetchVitaminDSchedule(),
       babies.fetchAllVitaminDDoses(),
     ])
+    loadFailed.value = results.some((result) => result.status === 'rejected')
+  } catch {
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
 
 // Tomas, sueño y pañales se calculan sobre este periodo (ver
 // `StatsPeriod` en lib/stats.ts); tendencia semanal, mapa de actividad,
@@ -637,7 +646,18 @@ async function onExportPdf(mode: StatsExportMode) {
       {{ t('common.loading') }}
     </div>
 
-    <template v-else>
+    <div
+      v-if="!loading && loadFailed"
+      role="alert"
+      class="card flex flex-col items-center gap-3 p-4 text-center text-sm"
+    >
+      <p class="font-medium text-danger">
+        {{ hasAnyStatsData ? t('stats.partialLoadError') : t('common.loadError') }}
+      </p>
+      <button type="button" class="btn-primary" @click="load">{{ t('common.retry') }}</button>
+    </div>
+
+    <template v-if="!loading && (!loadFailed || hasAnyStatsData)">
       <div>
         <SegmentedControl v-model="period" :options="periodOptions" />
         <p class="mt-1.5 text-center text-xs text-text-muted">{{ t('stats.period.hint') }}</p>

@@ -24,7 +24,14 @@ export function startSnapshotSync(pinia: Pinia): void {
       clearSnapshot()
       return
     }
-    if (babies.current === null) return
+    // Sin bebé (se salió del último, o se borró): que no reaparezca al reabrir.
+    if (babies.current === null) {
+      if (babies.babies.length === 0) clearSnapshot()
+      return
+    }
+    // Recién cambiado de bebé y sin sus datos todavía: guardar esto dejaría una foto
+    // vacía que al reabrir sin conexión pasaría por "no hay nada registrado".
+    if (babies.dataMissing) return
 
     // Mientras se ve todavía la foto anterior (el servidor aún no ha contestado,
     // con la API dormida pueden ser 30 s) los cambios del usuario SÍ se guardan:

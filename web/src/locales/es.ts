@@ -260,6 +260,7 @@ export default {
     },
   },
   stats: {
+    partialLoadError: 'Algunos datos no se han podido cargar: puede faltar algo en esta página.',
     title: 'Estadísticas',
     linkCardTitle: 'Estadísticas',
     linkCardBody: 'Patrones de sueño, tomas y pañales.',
@@ -746,11 +747,15 @@ export default {
       close: 'Cerrar',
       counter: '{current} de {total}',
     },
+    babyDataMissing:
+      'No se han podido cargar los datos de {name}. Puedes registrar igual: se enviará al volver la conexión.',
     rhythm: {
       title: 'Ritmo de hoy',
       now: 'ahora',
       empty: 'Todavía no hay nada registrado hoy.',
       emptyOtherDay: 'Todavía no hay nada registrado ese día.',
+      dayLoading: 'Cargando ese día…',
+      dayError: 'No se ha podido cargar ese día.',
       prevDay: 'Día anterior',
       nextDay: 'Día siguiente',
       pickDay: 'Elegir un día',

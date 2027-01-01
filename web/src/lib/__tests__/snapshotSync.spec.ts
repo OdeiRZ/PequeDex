@@ -178,6 +178,31 @@ describe('snapshot hydration and sync', () => {
     expect(saved.data.timeline).toHaveLength(2)
   })
 
+  it('does not save a just-switched baby whose data has not arrived', () => {
+    const babies = freshSync()
+    vi.advanceTimersByTime(SNAPSHOT_DEBOUNCE_MS + 10)
+    babies.babies = [baby, { id: 8 } as Baby]
+
+    babies.switchBaby(8)
+    vi.advanceTimersByTime(SNAPSHOT_DEBOUNCE_MS + 10)
+
+    const saved = loadSnapshot(TOKEN)
+    expect(saved?.currentId).toBe(7)
+    expect(saved?.data.timeline).toHaveLength(1)
+  })
+
+  it('forgets the snapshot once the last baby is gone', () => {
+    const babies = freshSync()
+    vi.advanceTimersByTime(SNAPSHOT_DEBOUNCE_MS + 10)
+    expect(loadSnapshot(TOKEN)).not.toBeNull()
+
+    babies.babies = []
+    babies.setCurrentBaby(null)
+    vi.advanceTimersByTime(SNAPSHOT_DEBOUNCE_MS + 10)
+
+    expect(loadSnapshot(TOKEN)).toBeNull()
+  })
+
   it('shows what is still queued on start, even if the snapshot predates it', () => {
     localStorage.setItem('pequedex_token', TOKEN)
     saveSnapshot(buildSnapshot(TOKEN, null, [baby], baby.id, savedData))

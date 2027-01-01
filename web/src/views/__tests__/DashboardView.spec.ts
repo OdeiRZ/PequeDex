@@ -7,6 +7,7 @@ import DailyRhythm from '@/components/DailyRhythm.vue'
 import TodaySummary from '@/components/TodaySummary.vue'
 import VitaminDReminderCard from '@/components/VitaminDReminderCard.vue'
 import { useAuthStore, type User } from '@/stores/auth'
+import { useBabiesStore } from '@/stores/babies'
 import { i18n } from '@/i18n'
 import { apiClient } from '@/lib/api'
 
@@ -193,6 +194,119 @@ describe('DashboardView', () => {
         day: '2026-12-08',
         isToday: false,
       })
+    })
+  })
+
+  describe('with two babies', () => {
+    const blas = { ...ana, id: 2, name: 'Blas', invite_code: 'BBBB2222' }
+    const offline = Object.assign(new Error('Network Error'), { isAxiosError: true })
+    let down = false
+
+    beforeEach(() => {
+      down = false
+      vi.mocked(apiClient.get).mockImplementation(async (url) => {
+        if (down) throw offline
+        if (url === '/babies') return ok({ data: [ana, blas] })
+        const now = new Date()
+        return ok(
+          url.startsWith('/babies/1/')
+            ? bootstrap([feed(1, 1, now, 111)], {
+                growth_measurements: {
+                  data: [{ id: 3, baby_id: 1, measured_at: '2026-12-01', weight_grams: 5555 }],
+                },
+              })
+            : bootstrap([feed(9, 2, now, 222)]),
+        )
+      })
+      vi.mocked(apiClient.delete).mockResolvedValue(ok({}))
+    })
+
+    const pill = (view: VueWrapper, name: string) =>
+      view.findAll('button').find((button) => button.text() === name)!
+
+    it("never shows one baby's log under the other's name when it cannot be loaded", async () => {
+      const view = await mountDashboard()
+      expect(view.text()).toContain('111 ml')
+
+      down = true
+      await pill(view, 'Blas').trigger('click')
+      await flushPromises()
+
+      expect(view.text()).not.toContain('111 ml')
+      expect(view.find('[role="alert"]').text()).toContain(
+        'No se han podido cargar los datos de Blas',
+      )
+
+      down = false
+      await view.find('[role="alert"] button').trigger('click')
+      await flushPromises()
+
+      expect(view.find('[role="alert"]').exists()).toBe(false)
+      expect(view.text()).toContain('222 ml')
+    })
+
+    it('loads the remaining baby after leaving the current one', async () => {
+      await mountDashboard()
+      const babies = useBabiesStore()
+
+      await babies.leave()
+      expect(babies.timeline).toEqual([])
+      expect(babies.growthMeasurements).toEqual([])
+      expect(babies.dataMissing).toBe(true)
+    })
+  })
+
+  describe('browsing a past day', () => {
+    it('says the day could not be loaded instead of "nothing logged", and offers a retry', async () => {
+      let down = false
+      vi.mocked(apiClient.get).mockImplementation(async (url, config) => {
+        if (down) throw Object.assign(new Error('Network Error'), { isAxiosError: true })
+        if (url === '/babies') return ok({ data: [ana] })
+        if (url.endsWith('/bootstrap')) return ok(bootstrap([feed(1, 1, new Date(), 111)]))
+        const { date } = config?.params as { date: string }
+        const day = new Date(`${date}T12:00:00`)
+        return ok({ data: [feed(2, 1, day, 333)] })
+      })
+      const view = await mountDashboard()
+
+      down = true
+      view.findComponent(DailyRhythm).vm.$emit('prev')
+      await flushPromises()
+
+      expect(view.findComponent(DailyRhythm).text()).toContain('No se ha podido cargar ese día.')
+      expect(view.text()).not.toContain('Todavía no hay nada registrado ese día')
+      expect(view.findComponent(TodaySummary).exists()).toBe(false)
+
+      down = false
+      await view
+        .findAll('button')
+        .find((button) => button.text() === 'Reintentar')!
+        .trigger('click')
+      await flushPromises()
+
+      expect(view.text()).toContain('333 ml')
+    })
+
+    it('shows it offline when the loaded timeline already covers it', async () => {
+      const yesterday = new Date()
+      yesterday.setDate(yesterday.getDate() - 1)
+      yesterday.setHours(12, 0, 0, 0)
+      const before = new Date(yesterday)
+      before.setDate(before.getDate() - 1)
+      vi.mocked(apiClient.get).mockImplementation(async (url) => {
+        if (url === '/babies') return ok({ data: [ana] })
+        if (url.endsWith('/bootstrap'))
+          return ok(bootstrap([feed(2, 1, yesterday, 444), feed(1, 1, before, 555)]))
+        throw Object.assign(new Error('Network Error'), { isAxiosError: true })
+      })
+      const view = await mountDashboard()
+
+      view.findComponent(DailyRhythm).vm.$emit('prev')
+      await flushPromises()
+
+      expect(view.text()).toContain('444 ml')
+      expect(view.text()).not.toContain('555 ml')
+      expect(view.text()).not.toContain('No se ha podido cargar ese día')
     })
   })
 })

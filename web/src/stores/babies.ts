@@ -6,6 +6,7 @@ import type { GrowthReferenceCurves } from '@/lib/growthReference'
 import { ALERTS_WINDOW_DAYS } from '@/lib/dailyAlerts'
 import { loadSnapshot } from '@/lib/snapshot'
 import type { PendingWrite } from '@/lib/pendingWrites'
+import { parseDateOnly } from '@/lib/localDate'
 import { usePendingWritesStore } from './pendingWrites'
 import {
   endpointFor,
@@ -494,6 +495,9 @@ interface BabiesState {
   /** true mientras lo que se ve viene de la foto guardada (lib/snapshot.ts)
    * y todavía no ha llegado la respuesta real del servidor. */
   hydratedFromSnapshot: boolean
+  /** true desde que se cambia de bebé hasta que llegan sus datos: lo que se ve vacío
+   * es que falta cargarlo, no que no haya nada (ver setCurrentBaby). */
+  dataMissing: boolean
   /** ETag de la última línea temporal recibida (sondeo condicional). No
    * se guarda en la foto: con ella a la vista no vale. */
   timelineEtag: string | null
@@ -680,6 +684,7 @@ export const useBabiesStore = defineStore('babies', {
     vitaminDAllDoses: [],
     vitaminDAllDosesFor: null,
     hydratedFromSnapshot: false,
+    dataMissing: false,
     timelineEtag: null,
     bootstrapEtag: null,
     ...hydratedState(),
@@ -714,32 +719,68 @@ export const useBabiesStore = defineStore('babies', {
       this.babies = data.data
 
       const storedId = getStoredActiveBabyId()
-      this.current = this.babies.find((baby) => baby.id === storedId) ?? this.babies[0] ?? null
-      if (this.current) {
-        storeActiveBabyId(this.current.id)
+      const previousId = this.current?.id ?? null
+      const next = this.babies.find((baby) => baby.id === storedId) ?? this.babies[0] ?? null
+      if (previousId !== null && previousId !== next?.id) {
+        // El que se estaba viendo ya no es de esta cuenta (se borró o se salió de él
+        // en otro móvil): sus datos no pasan al siguiente.
+        this.setCurrentBaby(next)
+      } else {
+        this.current = next
+        if (next) storeActiveBabyId(next.id)
       }
       this.reapplyPendingWrites()
     },
 
-    /** Switches which already-loaded baby is shown - the caller (e.g.
-     * DashboardView) still has to reload baby-scoped data (timeline,
-     * predictions...) same as after create()/join(), since those belong
-     * to whichever baby was current at the time they were fetched. */
-    switchBaby(id: number) {
-      const baby = this.babies.find((b) => b.id === id)
-      if (!baby) return
-
+    /** Pone `baby` como actual y quita de la pantalla (y de la memoria) todo lo que
+     * era del anterior. Nada de un bebé puede quedarse bajo el nombre de otro: si la
+     * carga siguiente falla (sin conexión), se ve vacío y con aviso (`dataMissing`),
+     * no el historial equivocado. Lo que siga en la cola para ese bebé sí se ve.
+     * Quien llama carga después sus datos (fetchBootstrap). */
+    setCurrentBaby(baby: Baby | null) {
       this.current = baby
-      storeActiveBabyId(baby.id)
+      if (baby) storeActiveBabyId(baby.id)
+
+      this.timeline = baby ? withPendingEntries([], this.offlineQueue, baby.id) : []
+      this.dayTimeline = []
+      this.growthMeasurements = []
+      this.growthReference = null
+      this.milestones = []
+      this.sleepPrediction = null
+      this.feedPrediction = null
+      this.contractions = []
+      this.statsSleeps = []
+      this.statsFeeds = []
+      this.statsDiaperChanges = []
+      this.statsTemperatures = []
+      this.temperatures = []
+      this.recentDiaperChanges = []
+      this.vaccinations = []
+      this.vaccinationTemplate = null
+      this.checkups = []
+      this.vitaminDSchedule = null
+      this.vitaminDRecentDoses = []
       this.vitaminDAllDoses = []
       this.vitaminDAllDosesFor = null
+      // Sin huellas: un 304 ("no ha cambiado nada") dejaría la pantalla vacía.
+      this.timelineEtag = null
+      this.bootstrapEtag = null
+      this.hydratedFromSnapshot = false
+      this.dataMissing = baby !== null
+    },
+
+    /** Switches which already-loaded baby is shown - the caller (e.g.
+     * DashboardView) still has to reload baby-scoped data (timeline,
+     * predictions...) same as after create()/join(). */
+    switchBaby(id: number) {
+      const baby = this.babies.find((b) => b.id === id)
+      if (baby && baby.id !== this.current?.id) this.setCurrentBaby(baby)
     },
 
     async create(payload: { name?: string; due_date?: string; sex?: BabySex }) {
       const { data } = await apiClient.post('/babies', payload)
       this.babies.push(data.data)
-      this.current = data.data
-      storeActiveBabyId(data.data.id)
+      this.setCurrentBaby(data.data)
     },
 
     async join(inviteCode: string) {
@@ -747,8 +788,7 @@ export const useBabiesStore = defineStore('babies', {
       if (!this.babies.some((baby) => baby.id === data.data.id)) {
         this.babies.push(data.data)
       }
-      this.current = data.data
-      storeActiveBabyId(data.data.id)
+      this.setCurrentBaby(data.data)
     },
 
     /** Aplica en pantalla una escritura pendiente (ver lib/pendingWrites.ts).
@@ -872,10 +912,7 @@ export const useBabiesStore = defineStore('babies', {
       await apiClient.delete(`/babies/${leftId}/leave`)
 
       this.babies = this.babies.filter((baby) => baby.id !== leftId)
-      this.current = this.babies[0] ?? null
-      if (this.current) {
-        storeActiveBabyId(this.current.id)
-      }
+      this.setCurrentBaby(this.babies[0] ?? null)
     },
 
     /** Permanently deletes the current baby and all its data - the
@@ -890,10 +927,7 @@ export const useBabiesStore = defineStore('babies', {
       await apiClient.delete(`/babies/${removedId}`)
 
       this.babies = this.babies.filter((baby) => baby.id !== removedId)
-      this.current = this.babies[0] ?? null
-      if (this.current) {
-        storeActiveBabyId(this.current.id)
-      }
+      this.setCurrentBaby(this.babies[0] ?? null)
     },
 
     async regenerateInviteCode() {
@@ -1047,6 +1081,7 @@ export const useBabiesStore = defineStore('babies', {
       // ya cargado, sigue siendo lo último): no hay nada que aplicar.
       if (result.status === 'unchanged') {
         this.hydratedFromSnapshot = false
+        this.dataMissing = false
         return
       }
 
@@ -1082,6 +1117,7 @@ export const useBabiesStore = defineStore('babies', {
       }
       this.reapplyPendingWrites()
       this.hydratedFromSnapshot = false
+      this.dataMissing = false
       if (epoch !== queueDrainEpoch) this.refetchAfterQueueDrained()
     },
 
@@ -1104,6 +1140,17 @@ export const useBabiesStore = defineStore('babies', {
             }),
       ])
       this.hydratedFromSnapshot = false
+      this.dataMissing = false
+    },
+
+    /** Pinta un día pasado con lo que ya hay en el móvil, si la línea temporal llega
+     * más atrás de ese día (está entero en ella). Así ayer o anteayer salen al
+     * instante y también sin conexión. Devuelve false si no lo cubre. */
+    showDayFromTimeline(date: string): boolean {
+      const oldest = this.timeline[this.timeline.length - 1]
+      if (!oldest || new Date(oldest.at) >= parseDateOnly(date)) return false
+      this.dayTimeline = this.timeline
+      return true
     },
 
     // `date` is a plain "YYYY-MM-DD" - the backend returns every entry
@@ -2097,16 +2144,24 @@ export const useBabiesStore = defineStore('babies', {
       }
 
       const babyId = this.current.id
-      const [sleeps, feeds, diaperChanges, temperatures] = await Promise.all([
-        apiClient.get(`/babies/${babyId}/sleeps`),
-        apiClient.get(`/babies/${babyId}/feeds`),
-        apiClient.get(`/babies/${babyId}/diaper-changes`),
-        apiClient.get(`/babies/${babyId}/temperatures`),
+      // Cada lista se guarda en cuanto llega: que falle una no deja sin las demás. El
+      // primer error se relanza al final, para que la pantalla avise.
+      const results = await Promise.allSettled([
+        apiClient
+          .get(`/babies/${babyId}/sleeps`)
+          .then(({ data }) => void (this.statsSleeps = data.data)),
+        apiClient
+          .get(`/babies/${babyId}/feeds`)
+          .then(({ data }) => void (this.statsFeeds = data.data)),
+        apiClient
+          .get(`/babies/${babyId}/diaper-changes`)
+          .then(({ data }) => void (this.statsDiaperChanges = data.data)),
+        apiClient
+          .get(`/babies/${babyId}/temperatures`)
+          .then(({ data }) => void (this.statsTemperatures = data.data)),
       ])
-      this.statsSleeps = sleeps.data.data
-      this.statsFeeds = feeds.data.data
-      this.statsDiaperChanges = diaperChanges.data.data
-      this.statsTemperatures = temperatures.data.data
+      const failed = results.find((result) => result.status === 'rejected')
+      if (failed) throw failed.reason
     },
 
     // Same reasoning as exportContractionsPdf() for returning a Blob

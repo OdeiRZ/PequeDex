@@ -144,6 +144,7 @@ async function loadBabyData(early: EarlyBootstrap | null = null) {
   // not wherever the previous baby's navigation happened to be left.
   now.value = new Date()
   rhythmDate.value = today.value
+  rhythmDayStatus.value = 'ready'
 
   try {
     // Lo que quedó en cola de la última vez sin conexión, antes de pedir
@@ -177,6 +178,7 @@ async function loadBabyData(early: EarlyBootstrap | null = null) {
 // instead, which `rhythmTimeline` below switches to.
 const rhythmDate = ref(today.value)
 const isRhythmToday = computed(() => rhythmDate.value === today.value)
+const rhythmDayStatus = ref<'ready' | 'loading' | 'error'>('ready')
 
 // Con la app abierta (o minimizada) al pasar la medianoche, quien miraba "hoy" sigue
 // mirando hoy: sin esto el resumen, el ritmo y la vitamina D se quedaban en el día
@@ -275,18 +277,31 @@ watch(
 )
 
 // Un solo sitio para cambiar de día (flechas y selector): fija el día y, si no es hoy,
-// trae su historial. Si la petición falla (sin conexión, Render despertando) no se
-// propaga: la tarjeta se queda con el día elegido y el siguiente cambio lo reintenta.
+// trae su historial. Mientras llega, o si falla (sin conexión, Render despertando), la
+// pantalla lo dice: un día sin cargar no es un día sin registros.
 async function goToRhythmDay(day: string) {
   rhythmDate.value = day
+  rhythmDayStatus.value = 'ready'
   if (isRhythmToday.value) return
+
+  const known = babies.showDayFromTimeline(day)
+  if (!known) rhythmDayStatus.value = 'loading'
 
   try {
     await babies.fetchDayTimeline(day)
+    if (rhythmDate.value === day) rhythmDayStatus.value = 'ready'
   } catch {
-    // Sin datos de ese día todavía; no hay nada más que hacer aquí.
+    if (rhythmDate.value === day && !known) rhythmDayStatus.value = 'error'
   }
 }
+
+/** El texto en lugar de "no hay nada registrado" mientras el día no está cargado. */
+const rhythmDayNotice = computed(() => {
+  if (isRhythmToday.value || rhythmDayStatus.value === 'ready') return undefined
+  return rhythmDayStatus.value === 'loading'
+    ? t('dashboard.rhythm.dayLoading')
+    : t('dashboard.rhythm.dayError')
+})
 
 async function onRhythmPrevDay() {
   if (isRhythmBirthDay.value) return
@@ -399,7 +414,7 @@ onMounted(initDashboard)
 async function onBabyWizardCreated() {
   toast.show(t('dashboard.onboarding.toastCreated'))
   closeSheet()
-  await loadBabyData()
+  await loadCurrentBaby()
 }
 
 // Only the "Añadir otro bebé" sheet's instance needs a ref - it's reset
@@ -424,7 +439,7 @@ async function onJoinBaby() {
       }),
     )
     closeSheet()
-    await loadBabyData()
+    await loadCurrentBaby()
   } catch {
     joinError.value = t('dashboard.onboarding.joinError')
   } finally {
@@ -440,7 +455,18 @@ async function onSwitchBaby(id: number) {
   // SegmentedControl.vue, sin repetir la comparación.
   feedback.select()
   babies.switchBaby(id)
-  await loadBabyData()
+  await loadCurrentBaby()
+}
+
+/** Carga los datos del bebé que acaba de pasar a ser el actual. Si no se puede (sin
+ * conexión), `babies.dataMissing` sigue puesto: la pantalla lo avisa y el sondeo lo
+ * reintenta; mientras tanto se puede registrar, que va a la cola de ese bebé. */
+async function loadCurrentBaby() {
+  try {
+    await loadBabyData()
+  } catch {
+    // ver arriba: el aviso sale de `dataMissing`
+  }
 }
 
 // --- Sincronización entre cuidadores: sondeo periódico de la línea
@@ -475,10 +501,19 @@ async function syncTimeline() {
     const flushing = flushQueue()
     await waitAtMost(flushing, FLUSH_WAIT_MS)
     pollCount += 1
-    await babies.fetchTimeline(pollCount % FULL_REFRESH_EVERY === 0)
+    if (babies.dataMissing && !loading.value) await babies.fetchBootstrap()
+    else await babies.fetchTimeline(pollCount % FULL_REFRESH_EVERY === 0)
     await flushing
+    await retryRhythmDay()
   } catch {
     // ignored, see comment above
+  }
+}
+
+/** El día pasado que no se pudo cargar se vuelve a pedir con el sondeo. */
+async function retryRhythmDay() {
+  if (!isRhythmToday.value && rhythmDayStatus.value === 'error') {
+    await goToRhythmDay(rhythmDate.value)
   }
 }
 
@@ -531,23 +566,14 @@ async function flushQueue() {
   if (sent > 0) toast.show(t('offline.sent', { count: sent }, sent))
 }
 
-// Lo que el servidor rechaza al enviar por detrás (p. ej. una fecha que ya no
-// es válida) se avisa desde el store: puede llegar cuando el guardado que lo
-// originó ya respondió "guardado en el móvil" y nadie esperaba el veredicto.
-watch(
-  () => babies.rejectedNotice,
-  (now, before) => {
-    const count = now - before
-    if (count > 0) toast.show(t('offline.rejected', { count }, count), 'error')
-  },
-)
-
 async function onOnline() {
   isOnline.value = true
   try {
     await flushQueue()
     // Al volver la conexión: la lista completa, sin condicional.
-    await babies.fetchTimeline(true)
+    if (babies.dataMissing && !loading.value) await babies.fetchBootstrap()
+    else await babies.fetchTimeline(true)
+    await retryRhythmDay()
   } catch {
     // el sondeo lo reintenta
   }
@@ -1745,6 +1771,7 @@ async function onLeaveBaby() {
     closeSheet()
     confirmingLeave.value = false
     toast.show(t('dashboard.babySettings.toastLeft'))
+    if (babies.current) void loadCurrentBaby()
   } catch {
     // The only real-world reason this fails is being the sole remaining
     // caregiver (422) - one fixed message covers it, same "no per-field
@@ -1777,6 +1804,7 @@ async function onDeleteBaby() {
     closeSheet()
     confirmingLeave.value = false
     toast.show(t('dashboard.babySettings.toastDeleted'))
+    if (babies.current) void loadCurrentBaby()
   } catch {
     deleteBabyError.value = t('dashboard.babySettings.deleteBabyError')
   } finally {
@@ -2212,6 +2240,23 @@ const sleepPredictionDue = computed(() => {
             </button>
           </div>
 
+          <!-- Recién cambiado de bebé y sin poder traer sus datos: que lo vacío de
+               abajo no se lea como "no hay nada registrado". -->
+          <div
+            v-if="babies.dataMissing"
+            role="alert"
+            class="-mb-2 flex items-center justify-between gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-3 text-sm"
+          >
+            <span>{{
+              t('dashboard.babyDataMissing', {
+                name: babies.current.name || t('dashboard.defaultBabyName'),
+              })
+            }}</span>
+            <button type="button" class="shrink-0 font-semibold underline" @click="loadCurrentBaby">
+              {{ t('common.retry') }}
+            </button>
+          </div>
+
           <div
             class="dash-enter -mb-2 relative overflow-hidden rounded-2xl p-5 text-brand-ink shadow-md"
             style="background: linear-gradient(155deg, var(--brand) 0%, var(--brand-teal) 130%)"
@@ -2453,7 +2498,7 @@ const sleepPredictionDue = computed(() => {
               :date-locale="dateLocale"
             />
             <TodaySummary
-              v-if="auth.user?.today_summary_enabled"
+              v-if="auth.user?.today_summary_enabled && !rhythmDayNotice"
               class="dash-enter"
               :timeline="rhythmTimeline"
               :enabled-categories="enabledCategories"
@@ -2524,6 +2569,7 @@ const sleepPredictionDue = computed(() => {
               :is-today="isRhythmToday"
               :is-birth-day="isRhythmBirthDay"
               :min-day="babies.current?.birth_date ?? undefined"
+              :empty-text="rhythmDayNotice"
               @prev="onRhythmPrevDay"
               @next="onRhythmNextDay"
               @select="onRhythmSelectDay"
@@ -2622,7 +2668,15 @@ const sleepPredictionDue = computed(() => {
                 v-if="visibleTimeline.length === 0"
                 class="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-text-muted"
               >
-                {{ t('dashboard.timeline.empty') }}
+                {{ rhythmDayNotice ?? t('dashboard.timeline.empty') }}
+                <button
+                  v-if="rhythmDayStatus === 'error' && !isRhythmToday"
+                  type="button"
+                  class="ml-1 font-semibold text-brand-text underline"
+                  @click="goToRhythmDay(rhythmDate)"
+                >
+                  {{ t('common.retry') }}
+                </button>
               </p>
             </section>
 

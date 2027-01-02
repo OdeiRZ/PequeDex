@@ -1479,7 +1479,11 @@ o 24 meses (total).
 > está enviando (p. ej. "Finalizar" un sueño recién creado), el servidor la recibió
 > sin ese cambio, así que `carryOverEditsMadeWhileSending()` lo convierte en un
 > `PUT` sobre el registro ya creado en vez de perderlo; y `removeQueuedUpdate()`
-> solo quita el cambio ya enviado (compara `queuedAt`), no uno más reciente.
+> solo quita el cambio ya enviado (compara `queuedAt`), no uno más reciente. Lo que
+> devuelve el servidor se pinta con `applySavedLog()`, que vuelve a poner encima lo que
+> siga en la cola: si no, un registro borrado mientras se enviaba su edición reaparecía.
+> Un cambio rechazado se deshace con `reloadAfterRejection()`, sin ETag (en el servidor
+> no ha cambiado nada y un 304 lo dejaría en pantalla).
 
 - Cada creación lleva un `client_uuid` generado en el móvil. Si el
   `POST` falla **sin respuesta** (`isNetworkError()`: sin red, caída,
@@ -1490,6 +1494,17 @@ o 24 meses (total).
   avisa "guardado en el móvil" en vez de "guardado".
 - `fetchTimeline()` vuelve a añadir los pendientes del bebé actual
   (`withPendingEntries()`) para que el sondeo de 15 s no los borre.
+- Las altas y los cambios se pintan también en el día que se esté repasando
+  (`dayTimeline`), no solo en la lista de hoy.
+- **Contracciones**: mismo camino (`startContraction()`, `updateContraction()` y
+  `deleteContraction()`), pero en su propia lista (`withPendingContractions()`), no en la
+  línea temporal. La hora de inicio la pone el móvil en el toque, con el mismo reloj que
+  pone el fin. Si la lista no se puede cargar, la pantalla lo avisa y deja cronometrar.
+- Un **403 o 404 que no es JSON** no lo ha dado la API sino la plataforma, mientras el
+  servicio no está disponible: el registro se conserva y se reenvía (`isRetryableError()`).
+- **Con dos pestañas abiertas** las colas son las mismas: `lib/otherTabs.ts` escucha el
+  evento `storage` y las vuelve a leer, o la última en guardar borraría lo de la otra. Si
+  en la otra se cierra la sesión o entra otra cuenta, esta se recarga.
 - La cola se envía en orden en cada sondeo, al volver la conexión
   (evento `online`) y al cargar el Dashboard. Se para en el primer
   fallo de red; un registro que el servidor rechaza (validación) se
@@ -1506,6 +1521,9 @@ o 24 meses (total).
     solo el segundo toque, en los 6 segundos siguientes, cierra la sesión.
   - Si la sesión **caduca sola** (un 401) se conservan, y se envían cuando
     vuelve a entrar la misma persona.
+  - Al cerrarla, `clearStoredToken()` cancela las peticiones en curso y
+    `abortStuckFlush()` el envío de la cola, para que nada de una cuenta salga con la
+    sesión de la siguiente. Un 401 solo cierra la sesión si es del token actual.
 - Pendientes: borrar los quita de la cola; "Finalizar" (sueño en curso,
   toma de pecho) cambia el registro en la cola (`updateQueued()`);
   abrirlos para editar avisa de que hay que esperar al envío.
@@ -1539,7 +1557,8 @@ o 24 meses (total).
   `pequedex.pendingWrites`): ninguna crea nada, así que no hace falta
   identificador para no duplicar. Cada cambio lleva una `key`
   (`user:/user/alerts`, `baby:1`, `vitd-dose:1:2026-11-02`, `growth:12`,
-  `vacc:7`, `checkup:3`) y el último de cada `key` gana. El store que lo cambia
+  `vacc:7`, `checkup:3`); un cambio sustituye a los anteriores de su `key` si cambia
+  todos sus campos, y si no se envían los dos, en orden. El store que lo cambia
   lo aplica en pantalla al instante (`savePreference()` en `auth`,
   `commitWrite()` en `babies`) y `commit()` lo envía esperando `COMMIT_GRACE_MS`
   (1,5 s): si el servidor contesta en ese margen, un rechazo llega al
@@ -1553,7 +1572,7 @@ o 24 meses (total).
   aviso; lo que el servidor rechaza por detrás avisa y vuelve a leer lo
   guardado.
 - Lo que sigue necesitando conexión es **crear** una medida, vacuna o revisión
-  nuevas, los hitos con foto, las contracciones y cambiar nombre, email,
+  nuevas, los hitos con foto, borrar todas las contracciones y cambiar nombre, email,
   contraseña o foto (`saveErrorMessage()` lo dice claro). Un aviso arriba del
   Dashboard muestra "Sin conexión" y cuántos cambios quedan por enviar.
 

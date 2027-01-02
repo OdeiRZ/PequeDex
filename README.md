@@ -41,7 +41,7 @@ Cloudflare Pages.
 | **Tiempo real** | Varios cuidadores ven los mismos registros a la vez; sin conexión se guarda en el móvil y se sincroniza en pocos segundos al volver la red (2,9 s medidos, antes 22,4 s), y las ediciones también son locales primero. |
 | **Atajos** | Con la app instalada en Android, al mantener pulsado el icono: **+ Toma**, **+ Sueño** y **+ Pañal**, cada uno con su icono, abren directamente el registro rápido. |
 | **Stack** | Laravel 12 + Sanctum (API) · Vue 3 + Pinia + TypeScript (PWA) · PostgreSQL en Neon · Render + GitHub Pages |
-| **Calidad** | 421 tests de backend (también contra PostgreSQL real) · 545 de frontend · 22 pruebas end-to-end con Playwright que **bloquean el despliegue**, accesibilidad WCAG 2.1 AA con axe incluida · `npm audit` y `composer audit` a 0, comprobados en la CI · Sentry · copia de seguridad semanal cifrada |
+| **Calidad** | 430 tests de backend (también contra PostgreSQL real) · 581 de frontend · 22 pruebas end-to-end con Playwright que **bloquean el despliegue**, accesibilidad WCAG 2.1 AA con axe incluida · `npm audit` y `composer audit` a 0, comprobados en la CI · Sentry · copia de seguridad semanal cifrada |
 
 **Una mejora medida de verdad:** la base de datos consumía **4,29 GB de red en
 12 días** (el avatar en base64 viajaba en cada petición); tras mover la foto
@@ -213,6 +213,11 @@ backup_run_id=<id>`); comparar los recuentos que imprime con los del origen;
 cambiar las variables `DB_*` de Render a la nueva base de datos y actualizar
 el secreto `NEON_DATABASE_URL` de las copias. Se niega a restaurar sobre una
 base de datos con tablas o sobre el propio origen de las copias.
+
+**Las fotos de los hitos no van en la copia.** Están en Cloudflare R2, no en la base de
+datos: al restaurar, los hitos vuelven con su texto y su fecha, y las fotos solo si siguen
+en R2. El avatar sí va (se guarda en la base de datos). Para tener una copia propia de las
+fotos, `rclone copy` del bucket a un disco, con una credencial de R2 de solo lectura.
 
 Al restaurar hay que volver a iniciar sesión (los tokens no se copian).
 Una copia que nunca se ha restaurado no es una copia: conviene probar la

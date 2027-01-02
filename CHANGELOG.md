@@ -7,6 +7,34 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Segunda revisión de enero de 2027
+
+- **Las horas de los PDF son las de tu móvil.** En el de contracciones, el de estadísticas y el
+  resumen para la consulta salían en UTC: una o dos horas menos que en la app.
+- **Las contracciones se cronometran sin conexión.** Se guardan en el móvil y se envían al volver
+  la red, como el resto de registros. La hora de inicio la pone el móvil, no el servidor: con
+  la API despertando, la contracción empezaba medio minuto tarde.
+- **Cerrar sesión corta lo que siguiera en camino.** Un cambio de una cuenta podía enviarse con
+  la sesión de la siguiente, y una respuesta tardía volvía a pintar sus datos.
+- **Cambiar de bebé mientras cargaba** dejaba las predicciones, las medidas, los hitos o las
+  vacunas de uno bajo el nombre del otro.
+- **Dos ajustes del bebé hechos sin conexión se guardan los dos**: se enviaba solo el último.
+- **Vaciar el peso, la talla o el perímetro de una medida** ya se guarda.
+- **Cambiar una toma de biberón a pecho** ya no conserva los mililitros, que luego impedían
+  finalizarla.
+- **Un registro borrado mientras se enviaba su edición ya no reaparece**, y una edición que el
+  servidor rechaza se deshace en pantalla al momento.
+- **Lo que apuntas en un día pasado sin conexión se ve en ese día**, no solo en la lista de hoy.
+- **Las fotos de 24 y 50 megapíxeles se pueden subir**: el móvil las reduce antes.
+- **Las medias por día cuentan días de calendario**, y la comparación semanal solo compara dos
+  semanas seguidas.
+- **Salir de un bebé sin conexión** ya no dice que eres la única persona que lo cuida ni ofrece
+  borrarlo.
+- **Con la app abierta en dos pestañas**, una ya no borra lo pendiente de la otra.
+- Recuperar la contraseña contesta igual exista o no la cuenta, también si falla el correo.
+- Si el borrado de un bebé o de la cuenta falla a medias, las fotos ya no se pierden.
+- El despliegue espera también a las pruebas contra PostgreSQL.
+
 ### Revisión de enero de 2027
 
 - **Al pasar la medianoche, "hoy" cambia solo.** Con la app abierta o minimizada, el resumen,

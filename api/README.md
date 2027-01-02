@@ -171,8 +171,8 @@ vendor/bin/phpstan analyse   # análisis estático (Larastan, nivel 5)
   del nacimiento) y `/checkups` (revisiones a mano, pueden estar en el
   futuro). El export de estadísticas acepta un bloque `vaccinations`
   opcional (resumen, próximas y puestas).
-- Registro sin conexión: `feeds`, `sleeps`, `diaper_changes` y
-  `temperatures` tienen un `client_uuid` (nullable, único) que manda el
+- Registro sin conexión: `feeds`, `sleeps`, `diaper_changes`,
+  `temperatures` y `contractions` tienen un `client_uuid` (nullable, único) que manda el
   móvil al crear. `App\Http\Controllers\Concerns\CreatesIdempotently`
   (`createOnce()`) devuelve el registro ya existente (200) si llega otra
   vez el mismo `client_uuid` - un reintento después de que la respuesta
@@ -289,7 +289,9 @@ vendor/bin/phpstan analyse   # análisis estático (Larastan, nivel 5)
   hitos, cuántas hay), en UNA consulta `UNION ALL` recordada durante la
   petición. La usan la línea temporal (4 tablas) y el bootstrap (todas).
   Devuelve `null` si falla (se registra) y entonces se responde completo y
-  sin ETag. Ojo: es SQL propio y producción es PostgreSQL mientras los
+  sin ETag. También mientras el último cambio sea de hace menos de 2 s: las fechas van
+  al segundo, y otra edición en ese mismo segundo daría la misma huella.
+  Ojo: es SQL propio y producción es PostgreSQL mientras los
   tests corren en SQLite; el trabajo `backend-postgres` de CI la ejercita
   contra PostgreSQL.
 - `app/Services/Growth/WhoGrowthStandards.php` — tablas L/M/S reales de la
@@ -482,10 +484,9 @@ vendor/bin/phpstan analyse   # análisis estático (Larastan, nivel 5)
   la app, estos dos no usan `ValidatesNotBeforeBirth`: una contracción
   se registra precisamente antes de que exista `birth_date`, así que
   exigir `after_or_equal:birth_date` invertiría el propósito entero de
-  la funcionalidad. `store()` no recibe body en el caso normal ("Inicio
-  de contracción" pulsado ahora mismo) — `started_at` es `sometimes` y
-  el controlador usa `$request->validated('started_at') ?? now()`; fija
-  `intensity: 0` explícitamente en el array de `create()` en vez de
+  la funcionalidad. `store()` recibe `started_at` y `client_uuid` del móvil (y, si se
+  apuntó sin conexión, también `ended_at` e `intensity`); sin `started_at` usa la hora del
+  servidor. Fija `intensity: 0` explícitamente en el array de `create()` en vez de
   confiar en el `->default(0)` de la migración, porque Eloquent no
   repuebla en memoria un atributo omitido a partir del valor por
   defecto de la columna — solo lo hace la fila en la base de datos, así

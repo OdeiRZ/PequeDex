@@ -1,7 +1,9 @@
-import type { Temperature } from '@/stores/babies'
+import type { Temperature, TemperatureMethod } from '@/stores/babies'
 import { parseDateOnly } from '@/lib/localDate'
 
 export const RECENT_TEMPERATURE_HOURS = 48
+
+export const TEMPERATURE_METHODS: TemperatureMethod[] = ['axila', 'recto', 'oido', 'frente']
 
 /** Las mediciones de las últimas `hours` horas, de la más antigua a la
  * más reciente (el orden de la minigráfica). */

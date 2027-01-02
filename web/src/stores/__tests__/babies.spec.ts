@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useBabiesStore } from '@/stores/babies'
 import { apiClient } from '@/lib/api'
+import type { QueuedLog } from '@/lib/offlineQueue'
 
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -1508,6 +1509,131 @@ describe('useBabiesStore', () => {
         expect.anything(),
       )
       expect(store.timeline[0]!.data).toMatchObject({ id: 8, ended_at: '2026-10-12T09:00:00Z' })
+    })
+
+    describe('editing a log that has not been sent yet', () => {
+      const offline = { isAxiosError: true, code: 'ERR_NETWORK' }
+      const wet = { changed_at: '2026-10-12T08:00:00Z', type: 'mojado' as const }
+      const dirty = { changed_at: '2026-10-12T08:05:00Z', type: 'sucio' as const, notes: 'Líquido' }
+
+      async function withPendingDiaper() {
+        const store = await storeWithBaby()
+        vi.mocked(apiClient.post).mockRejectedValueOnce(offline)
+        await store.createDiaperChange(wet)
+        return { store, log: store.offlineQueue[0]! }
+      }
+
+      it('changes it in the queue, whatever its kind, and it goes out already changed', async () => {
+        const { store, log } = await withPendingDiaper()
+        vi.mocked(apiClient.post).mockRejectedValueOnce(offline)
+
+        expect(await store.updateDiaperChange(log.tempId, dirty)).toBe('queued')
+        expect(store.timeline).toHaveLength(1)
+        expect(store.timeline[0]).toMatchObject({ pending: log.clientUuid, data: dirty })
+
+        vi.mocked(apiClient.post).mockResolvedValueOnce({ data: { data: { id: 8, ...dirty } } })
+        vi.mocked(apiClient.put).mockResolvedValueOnce({ data: { data: { id: 8, ...dirty } } })
+        await store.flushOfflineQueue()
+
+        expect(apiClient.post).toHaveBeenLastCalledWith(
+          '/babies/1/diaper-changes',
+          { ...dirty, client_uuid: log.clientUuid },
+          expect.anything(),
+        )
+        expect(store.timeline).toHaveLength(1)
+        expect(store.timeline[0]!.data).toMatchObject({ id: 8, ...dirty })
+      })
+
+      it('still reaches the right log when it was sent while its form was open', async () => {
+        const { store, log } = await withPendingDiaper()
+        const saved = { id: 8, client_uuid: log.clientUuid, ...wet }
+        vi.mocked(apiClient.post).mockResolvedValue({ data: { data: saved } })
+        await store.flushOfflineQueue()
+        expect(store.offlineQueue).toEqual([])
+
+        vi.mocked(apiClient.put).mockResolvedValue({ data: { data: { ...saved, ...dirty } } })
+        await store.updateDiaperChange(log.tempId, dirty)
+
+        // El mismo `client_uuid`: el servidor lo reconoce y no crea otro.
+        expect(apiClient.post).toHaveBeenLastCalledWith(
+          '/babies/1/diaper-changes',
+          { ...dirty, client_uuid: log.clientUuid },
+          expect.anything(),
+        )
+        expect(apiClient.put).toHaveBeenCalledWith(
+          '/babies/1/diaper-changes/8',
+          dirty,
+          expect.anything(),
+        )
+        expect(store.timeline).toHaveLength(1)
+        expect(store.timeline[0]!.data).toMatchObject({ id: 8, ...dirty })
+        expect(store.offlineUpdates).toEqual([])
+      })
+
+      it('deletes a pending contraction, also if it was sent while its form was open', async () => {
+        const store = await storeWithBaby()
+        vi.mocked(apiClient.post).mockRejectedValueOnce(offline)
+        await store.startContraction()
+        vi.mocked(apiClient.post).mockRejectedValueOnce(offline)
+        await store.startContraction()
+        const [first, second] = store.offlineQueue as [QueuedLog, QueuedLog]
+
+        vi.mocked(apiClient.post).mockResolvedValueOnce({
+          data: { data: { id: 5, client_uuid: first.clientUuid, ...first.payload } },
+        })
+        vi.mocked(apiClient.post).mockRejectedValueOnce(offline)
+        await store.flushOfflineQueue()
+        expect(store.contractions.map((c) => c.id).sort()).toEqual([second.tempId, 5])
+
+        vi.mocked(apiClient.post).mockRejectedValue(offline)
+        vi.mocked(apiClient.delete).mockResolvedValue({})
+        await store.deleteContraction(second.tempId)
+        expect(store.contractions.map((c) => c.id)).toEqual([5])
+        await store.deleteContraction(first.tempId)
+        expect(store.contractions).toEqual([])
+        expect(store.offlineUpdates).toMatchObject([{ action: 'delete', targetId: 5 }])
+      })
+    })
+
+    it('undoes a delete by creating the same log again, even with the delete still waiting', async () => {
+      const store = await storeWithBaby()
+      const entry = {
+        type: 'feed' as const,
+        at: '2026-10-12T08:00:00Z',
+        data: {
+          id: 7,
+          baby_id: 1,
+          user_id: 1,
+          type: 'biberon' as const,
+          side: null,
+          milk_type: null,
+          amount_ml: 90,
+          started_at: '2026-10-12T08:00:00Z',
+          ended_at: null,
+          notes: 'Con cereales',
+        },
+      }
+      store.timeline = [entry]
+      const offline = { isAxiosError: true, code: 'ERR_NETWORK' }
+      vi.mocked(apiClient.delete).mockRejectedValueOnce(offline)
+      vi.mocked(apiClient.post).mockRejectedValueOnce(offline)
+      await store.deleteFeed(7)
+      expect(store.timeline).toEqual([])
+
+      expect(await store.restoreLog(entry)).toBe('queued')
+      expect(store.timeline[0]!.data).toMatchObject({ amount_ml: 90, notes: 'Con cereales' })
+
+      vi.mocked(apiClient.delete).mockResolvedValueOnce({})
+      vi.mocked(apiClient.post).mockResolvedValueOnce({
+        data: { data: { ...entry.data, id: 9 } },
+      })
+      await store.flushOfflineQueue()
+      // Un biberón no lleva lado ni tipo de leche: ni siquiera vacíos.
+      const sent = JSON.parse(JSON.stringify(vi.mocked(apiClient.post).mock.lastCall![1]))
+      expect(Object.keys(sent).sort()).toEqual(
+        ['amount_ml', 'client_uuid', 'ended_at', 'notes', 'started_at', 'type'].sort(),
+      )
+      expect(store.timeline.map((e) => e.data.id)).toEqual([9])
     })
 
     describe('deleting a log that has not been confirmed yet', () => {

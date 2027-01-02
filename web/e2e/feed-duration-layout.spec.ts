@@ -37,9 +37,9 @@ test('the breast feed durations fit in two lines on a phone, in the form and in 
   const sheet = page.locator(OPEN_SHEET)
   await expect(sheet).toHaveCount(1, { timeout: SLOW_FIRST_LOAD_MS })
   await page.addStyleTag({ content: WIDE_FONT })
-  const feedOptions = sheet.getByTestId('feed-duration-options')
-  await expect(feedOptions.getByRole('button', { name: '5 min', exact: true })).toBeVisible()
-  await expect(feedOptions.getByRole('button')).toHaveCount(7)
+  const feedOptions = sheet.getByRole('radiogroup', { name: 'Duración' })
+  await expect(feedOptions.getByRole('radio', { name: '5 min', exact: true })).toBeVisible()
+  await expect(feedOptions.getByRole('radio')).toHaveCount(7)
   expect(await layoutOf(feedOptions)).toEqual({ rows: 2, clipped: [] })
 
   // "Tu cuenta": la duración por defecto, con las mismas opciones.

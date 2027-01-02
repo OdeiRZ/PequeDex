@@ -184,7 +184,6 @@ export default {
     waking: 'El servidor se está despertando (tarda hasta medio minuto). Puedes registrar igual.',
     pending: '{count} registro pendiente de enviar. | {count} registros pendientes de enviar.',
     pendingBadge: 'Pendiente',
-    pendingNoEdit: 'Todavía no se ha enviado. Podrás editarlo cuando haya conexión.',
     needsConnection: 'Sin conexión. Para guardar esto hace falta conexión.',
     sent: 'Enviado {count} registro guardado sin conexión. | Enviados {count} registros guardados sin conexión.',
     rejected:
@@ -444,10 +443,29 @@ export default {
       sexBoy: '💙 Niño',
       sexGirl: '🌸 Niña',
     },
-    inviteCodeLabel: 'Código de invitación para el otro cuidador:',
-    regenerateInviteCode: 'Generar nuevo código',
-    toastInviteRegenerated: 'Código regenerado.',
-    inviteCodeError: 'No se ha podido generar el código.',
+    invite: {
+      label: 'Código de invitación para el otro cuidador:',
+      copy: 'Copiar',
+      copied: 'Código copiado.',
+      copyError: 'No se ha podido copiar. Mantén pulsado el código para copiarlo a mano.',
+      share: 'Compartir',
+      shareText: 'Únete al diario de {name} en PequeDex con el código {code}.',
+      shareTextUnnamed: 'Únete al diario de nuestro bebé en PequeDex con el código {code}.',
+      regenerate: 'Generar otro',
+      regenerateConfirm:
+        'El código actual dejará de funcionar para quien todavía no lo haya usado. Quien ya cuida del bebé sigue igual.',
+      regenerateYes: 'Generar otro código',
+      regenerated: 'Código nuevo generado.',
+      regenerateError: 'No se ha podido generar el código.',
+    },
+    undo: {
+      action: 'Deshacer',
+      done: 'Recuperado.',
+    },
+    notes: {
+      add: '+ Añadir una nota',
+      label: 'Nota (opcional)',
+    },
     saveError: 'No se ha podido guardar. Comprueba tu conexión e inténtalo de nuevo.',
     toastRemoved: {
       feed: 'Toma eliminada.',
@@ -466,10 +484,13 @@ export default {
       temperature: 'No se ha podido eliminar la temperatura.',
     },
     babySwitcher: {
+      label: 'Bebé que estás viendo',
       unnamed: 'Bebé sin nombre',
     },
-    babySettingsButton: 'Sexo / fecha de nacimiento',
+    babySettingsButton: 'Ajustes del bebé',
     babySettings: {
+      name: 'Nombre (opcional)',
+      dueDate: 'Fecha prevista de parto (opcional)',
       sexLabel: 'Sexo (opcional, solo para el percentil de crecimiento)',
       sexUnknown: 'Prefiero no decirlo',
       sexBoy: 'Niño',
@@ -554,6 +575,11 @@ export default {
       breast: 'Pecho',
       solid: 'Sólido',
       side: 'Lado',
+      lastSide: {
+        izquierdo: 'La última toma de pecho fue con el izquierdo.',
+        derecho: 'La última toma de pecho fue con el derecho.',
+        ambos: 'La última toma de pecho fue con los dos.',
+      },
       left: 'Izquierdo',
       right: 'Derecho',
       both: 'Ambos',
@@ -741,6 +767,8 @@ export default {
       headCircumferenceShort: 'perímetro',
       noPercentile: 'sin percentil',
       percentile: 'percentil {value}',
+      showAll: 'Ver todas ({count})',
+      showLess: 'Ver solo las últimas',
     },
     milestones: {
       title: 'Hitos',

@@ -8,6 +8,7 @@ import TodaySummary from '@/components/TodaySummary.vue'
 import VitaminDReminderCard from '@/components/VitaminDReminderCard.vue'
 import { useAuthStore, type User } from '@/stores/auth'
 import { useBabiesStore } from '@/stores/babies'
+import { useToastStore } from '@/stores/toast'
 import { i18n } from '@/i18n'
 import { apiClient } from '@/lib/api'
 
@@ -302,6 +303,158 @@ describe('DashboardView', () => {
         expect.objectContaining({ weight_grams: null, height_cm: 58 }),
         expect.anything(),
       )
+    })
+  })
+
+  describe('logging, editing and deleting', () => {
+    const offline = Object.assign(new Error('Network Error'), { isAxiosError: true })
+    const breastfeed = (id: number, side: string, at: Date, notes: string | null = null) => {
+      const entry = feed(id, 1, at, 0)
+      return {
+        ...entry,
+        data: {
+          ...entry.data,
+          type: 'pecho',
+          side,
+          milk_type: 'leche',
+          amount_ml: null,
+          ended_at: new Date(at.getTime() + 600_000).toISOString(),
+          notes,
+        },
+      }
+    }
+    const anHourAgo = () => new Date(Date.now() - 3_600_000)
+    const growth = (id: number) => ({
+      id,
+      baby_id: 1,
+      measured_at: `2026-12-0${id}`,
+      weight_grams: 4000 + id,
+      height_cm: 55.5,
+      head_circumference_cm: null,
+      weight_percentile: null,
+      height_percentile: null,
+      notes: id === 9 ? 'En la revisión' : null,
+    })
+
+    function serve(timeline: unknown[], extra: Record<string, unknown> = {}) {
+      vi.mocked(apiClient.get).mockImplementation(async (url) => {
+        if (url === '/babies') return ok({ data: [ana] })
+        if (url.endsWith('/bootstrap')) return ok(bootstrap(timeline, extra))
+        return ok({ data: null })
+      })
+    }
+
+    const button = (view: VueWrapper, text: string) =>
+      view.findAll('button').find((candidate) => candidate.text() === text)!
+    const openSheet = async (view: VueWrapper, sheet: string) => {
+      ;(view.vm as unknown as { openSheet: (sheet: string) => void }).openSheet(sheet)
+      await flushPromises()
+    }
+
+    it('starts a feed on the other breast and says which one was last', async () => {
+      serve([breastfeed(1, 'izquierdo', anHourAgo())])
+      vi.mocked(apiClient.post).mockRejectedValue(offline)
+      const view = await mountDashboard()
+      await openSheet(view, 'feed')
+
+      expect(view.text()).toContain('La última toma de pecho fue con el izquierdo.')
+      await button(view, '+ Añadir una nota').trigger('click')
+      await view.get('#feed-notes').setValue('  Se ha quedado dormida  ')
+      await view.get('#feed-notes').element.closest('form')!.requestSubmit()
+      await flushPromises()
+
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/babies/1/feeds',
+        expect.objectContaining({
+          type: 'pecho',
+          side: 'derecho',
+          notes: 'Se ha quedado dormida',
+        }),
+        expect.anything(),
+      )
+      // Sin conexión y todo: se ve, con su nota, y se puede abrir para cambiarla.
+      expect(view.text()).toContain('Pecho (Derecho)')
+      const card = view.findAll('button').find((b) => b.text().includes('Se ha quedado dormida'))!
+      await card.trigger('click')
+      await flushPromises()
+      expect(view.get<HTMLTextAreaElement>('#feed-notes').element.value).toBe(
+        'Se ha quedado dormida',
+      )
+      expect(view.text()).not.toContain('La última toma de pecho fue')
+    })
+
+    it('keeps the note when a sleep is finished from its card', async () => {
+      const started = anHourAgo().toISOString()
+      const sleep = { id: 4, baby_id: 1, started_at: started, ended_at: null, notes: 'En el carro' }
+      serve([{ type: 'sleep', at: started, data: sleep }])
+      vi.mocked(apiClient.put).mockResolvedValue(ok({ data: { ...sleep, ended_at: started } }))
+      const view = await mountDashboard()
+
+      await button(view, 'Finalizar').trigger('click')
+      expect(apiClient.put).toHaveBeenCalledWith(
+        '/babies/1/sleeps/4',
+        expect.objectContaining({ notes: 'En el carro' }),
+        expect.anything(),
+      )
+    })
+
+    it('brings back a deleted log with "Deshacer"', async () => {
+      const entry = breastfeed(1, 'izquierdo', anHourAgo(), 'Con hipo')
+      serve([entry])
+      vi.mocked(apiClient.delete).mockResolvedValue(ok({}))
+      vi.mocked(apiClient.post).mockResolvedValue(ok({ data: { ...entry.data, id: 2 } }))
+      const view = await mountDashboard()
+      await view.get('button[aria-label="Borrar"]').trigger('click')
+      await flushPromises()
+      expect(view.text()).not.toContain('Con hipo')
+
+      const toast = useToastStore()
+      expect(toast).toMatchObject({ message: 'Toma eliminada.', action: { label: 'Deshacer' } })
+      toast.runAction()
+      await flushPromises()
+
+      expect(toast.message).toBe('Recuperado.')
+      expect(view.text()).toContain('Con hipo')
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/babies/1/feeds',
+        expect.objectContaining({ side: 'izquierdo', notes: 'Con hipo' }),
+        expect.anything(),
+      )
+    })
+
+    it('shows the latest growth measurements, and all of them on request', async () => {
+      serve([], { growth_measurements: { data: [9, 8, 7, 6, 5].map(growth) } })
+      const view = await mountDashboard()
+
+      expect(view.text()).toContain('4,01 kg')
+      expect(view.text()).toContain('55,5 cm')
+      expect(view.text()).toContain('En la revisión')
+      expect(view.text()).toContain('7/12/2026')
+      expect(view.text()).not.toContain('6/12/2026')
+
+      await button(view, 'Ver todas (5)').trigger('click')
+      expect(view.text()).toContain('5/12/2026')
+    })
+
+    it('lets the name be set or changed after creating the baby', async () => {
+      serve([])
+      vi.mocked(apiClient.put).mockResolvedValue(ok({ data: {} }))
+      const view = await mountDashboard()
+      await view.get('button[aria-label="Ajustes del bebé"]').trigger('click')
+      await flushPromises()
+
+      // Ya ha nacido: la fecha prevista no pinta nada.
+      expect(view.find('#baby-due-date').exists()).toBe(false)
+      await view.get('#baby-name').setValue(' Ana María ')
+      await view.get('#baby-name').element.closest('form')!.requestSubmit()
+      await flushPromises()
+
+      expect(apiClient.put).toHaveBeenCalledWith(
+        '/babies/1',
+        { name: 'Ana María', sex: null, birth_date: '2026-09-01', due_date: null },
+        expect.anything(),
+      )
+      expect(view.text()).toContain('Hoy con Ana María')
     })
   })
 

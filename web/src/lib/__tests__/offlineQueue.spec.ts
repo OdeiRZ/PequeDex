@@ -4,6 +4,7 @@ import {
   isNetworkError,
   isRetryableError,
   loadQueue,
+  payloadOf,
   pendingEntry,
   saveQueue,
   withPendingEntries,
@@ -64,6 +65,28 @@ describe('pending entries', () => {
       pending: 'uuid-1',
       data: { id: -1, baby_id: 7, started_at: '2026-10-12T07:00:00Z', ended_at: null },
     })
+  })
+
+  it('can turn what is on screen back into what created it', () => {
+    const payloads: [QueuedLog['type'], Record<string, unknown>][] = [
+      [
+        'feed',
+        { type: 'biberon', amount_ml: 90, started_at: '2026-10-12T08:00:00Z', ended_at: null },
+      ],
+      ['sleep', { started_at: '2026-10-12T08:00:00Z', ended_at: '2026-10-12T09:00:00Z' }],
+      [
+        'diaper_change',
+        { changed_at: '2026-10-12T08:00:00Z', type: 'sucio', residue_color: 'verde', size: '2' },
+      ],
+      ['temperature', { measured_at: '2026-10-12T08:00:00Z', celsius: 37.4, method: 'axila' }],
+    ]
+    for (const [type, data] of payloads) {
+      const payload = { ...data, notes: 'Con nota' }
+      const entry = pendingEntry(log({ type, payload }))
+      expect(entry.data.notes).toBe('Con nota')
+      // Sin las claves `undefined`, igual que viaja a la API.
+      expect(JSON.parse(JSON.stringify(payloadOf(entry)))).toEqual(payload)
+    }
   })
 
   it('re-adds the current baby queued entries to a fresh server timeline, newest first', () => {

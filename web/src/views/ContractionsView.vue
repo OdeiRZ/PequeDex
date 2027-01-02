@@ -196,11 +196,6 @@ const intensityOptions = computed(() => [
 function openEditSheet(id: number) {
   const contraction = babies.contractions.find((c) => c.id === id)
   if (!contraction) return
-  // Sin id del servidor todavía, como en la línea temporal.
-  if (contraction.id < 0) {
-    toast.show(t('offline.pendingNoEdit'))
-    return
-  }
 
   editingId.value = contraction.id
   editStartedAt.value = toLocalInputValueWithSeconds(contraction.started_at)

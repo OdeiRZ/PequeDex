@@ -1,6 +1,11 @@
 /** Minutos estándar del selector de duración de una toma al pecho. */
 export const FEED_DURATION_OPTIONS = [5, 10, 15, 20, 30, 45]
 
+/** "5 min"... y "45+ min" la última: un cajón abierto, no una lectura exacta. */
+export function feedDurationLabel(minutes: number): string {
+  return minutes === Math.max(...FEED_DURATION_OPTIONS) ? `${minutes}+ min` : `${minutes} min`
+}
+
 /** Tope de lo que "Finalizar" calcula: una toma olvidada y finalizada al día
  * siguiente no puede guardar 24 h de duración. */
 export const MAX_FEED_MINUTES = 120

@@ -60,6 +60,39 @@ describe('toast store', () => {
     expect(toast.type).toBe('error')
   })
 
+  it('gives more time when there is something to press, and none of it runs out while held', () => {
+    const toast = useToastStore()
+    const run = vi.fn()
+
+    toast.show('Eliminado.', 'success', { label: 'Deshacer', run })
+    vi.advanceTimersByTime(6000)
+    expect(toast.message).toBe('Eliminado.')
+
+    toast.hold()
+    vi.advanceTimersByTime(60_000)
+    expect(toast.message).toBe('Eliminado.')
+
+    toast.resume()
+    vi.advanceTimersByTime(7000)
+    expect(toast.message).toBeNull()
+    expect(toast.action).toBeNull()
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('runs its action once and closes, leaving room for what the action shows', () => {
+    const toast = useToastStore()
+    const run = vi.fn(() => toast.show('Recuperado.'))
+    toast.show('Eliminado.', 'success', { label: 'Deshacer', run })
+
+    toast.runAction()
+    expect(run).toHaveBeenCalledOnce()
+    expect(toast.message).toBe('Recuperado.')
+    expect(toast.action).toBeNull()
+
+    toast.runAction()
+    expect(run).toHaveBeenCalledOnce()
+  })
+
   it('vibrates on show by default (no user yet, or the setting left on)', () => {
     const vibrate = vi.fn()
     vi.stubGlobal('navigator', { ...navigator, vibrate })

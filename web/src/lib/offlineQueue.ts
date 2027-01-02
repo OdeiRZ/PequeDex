@@ -210,8 +210,13 @@ export function isRetryableError(error: unknown): boolean {
 /** La entrada provisional de la línea temporal para un registro en cola,
  * con la misma forma que la que devolvería el servidor. */
 export function pendingEntry(log: QueuedLog): TimelineEntry {
-  const base = { id: log.tempId, baby_id: log.babyId, user_id: 0, notes: null }
   const p = log.payload
+  const base = {
+    id: log.tempId,
+    baby_id: log.babyId,
+    user_id: 0,
+    notes: (p.notes as string | null | undefined) ?? null,
+  }
   if (log.type === 'feed') {
     return {
       type: 'feed',
@@ -265,6 +270,35 @@ export function pendingEntry(log: QueuedLog): TimelineEntry {
       method: (p.method as never) ?? null,
     },
   }
+}
+
+/** Lo contrario de `pendingEntry`: los datos con los que volver a crear un registro tal
+ * como se ve (para "Deshacer" un borrado). Los campos que no van con su tipo se omiten:
+ * la API rechaza, por ejemplo, un biberón con lado. */
+export function payloadOf(entry: TimelineEntry): Record<string, unknown> {
+  const { notes } = entry.data
+  if (entry.type === 'feed') {
+    const { type, side, milk_type, amount_ml, started_at, ended_at } = entry.data
+    return {
+      type,
+      side: side ?? undefined,
+      milk_type: milk_type ?? undefined,
+      amount_ml: amount_ml ?? undefined,
+      started_at,
+      ended_at,
+      notes,
+    }
+  }
+  if (entry.type === 'sleep') {
+    const { started_at, ended_at } = entry.data
+    return { started_at, ended_at, notes }
+  }
+  if (entry.type === 'diaper_change') {
+    const { changed_at, type, residue_color, size } = entry.data
+    return { changed_at, type, residue_color, size, notes }
+  }
+  const { measured_at, celsius, method } = entry.data
+  return { measured_at, celsius, method, notes }
 }
 
 /** Añade a una lista de la línea temporal las entradas en cola de ese

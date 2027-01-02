@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ToastNotification from '@/components/ToastNotification.vue'
@@ -24,5 +24,18 @@ describe('ToastNotification', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('[role="status"]').text()).toBe('Guardado.')
+    expect(wrapper.find('button').exists()).toBe(false)
+  })
+
+  it('offers the action, if any, as a button', async () => {
+    const { wrapper, toast } = mountToast()
+    const run = vi.fn()
+
+    toast.show('Toma eliminada.', 'success', { label: 'Deshacer', run })
+    await wrapper.vm.$nextTick()
+    await wrapper.get('button').trigger('click')
+
+    expect(run).toHaveBeenCalledOnce()
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
   })
 })

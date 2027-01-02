@@ -15,6 +15,7 @@ import {
   loadQueue,
   loadUpdates,
   newClientUuid,
+  payloadOf,
   pendingEntry,
   saveQueue,
   saveUpdates,
@@ -84,6 +85,18 @@ const timelineRequests = new WeakMap<object, TimelineRequest>()
 // servidor guardara el último envío y, al aplicarla, haría desaparecer ese
 // registro unos segundos: se vuelve a pedir la lista completa en cuanto llega.
 let queueDrainEpoch = 0
+
+// Qué `client_uuid` tenía cada id provisional que ya salió de la cola: un formulario
+// abierto antes de ese envío sigue apuntando al provisional (ver `updateUnsent`).
+const leftTheQueue = new Map<number, string>()
+
+// Negativos, para no chocar con los del servidor, y nunca repetidos aunque se creen dos
+// registros en el mismo milisegundo.
+let lastTempId = 0
+function nextTempId(): number {
+  lastTempId = Math.min(-Date.now(), lastTempId - 1)
+  return lastTempId
+}
 
 /** El mismo cambio, no otro posterior sobre el mismo registro (ese tiene otro `queuedAt`,
  * o es un borrado hecho en el mismo milisegundo). */
@@ -1254,21 +1267,34 @@ export const useBabiesStore = defineStore('babies', {
       type: QueuedLogType,
       payload: Record<string, unknown>,
     ): Promise<'saved' | 'queued'> {
-      const log: QueuedLog = {
+      return this.enqueueLog({
         clientUuid: newClientUuid(),
-        tempId: -Date.now(),
+        tempId: nextTempId(),
         babyId: this.current!.id,
         type,
         payload,
         queuedAt: new Date().toISOString(),
-      }
+      })
+    },
+
+    async enqueueLog(log: QueuedLog): Promise<'saved' | 'queued'> {
       this.offlineQueue = [...this.offlineQueue, log]
       saveQueue(this.offlineQueue)
       this.showPendingLog(log)
+      return this.awaitQueued(log.clientUuid)
+    },
 
-      return this.awaitVerdict(`create:${log.clientUuid}`, () =>
-        this.offlineQueue.some((l) => l.clientUuid === log.clientUuid),
+    awaitQueued(clientUuid: string): Promise<'saved' | 'queued'> {
+      return this.awaitVerdict(`create:${clientUuid}`, () =>
+        this.offlineQueue.some((log) => log.clientUuid === clientUuid),
       )
+    },
+
+    /** "Deshacer" un borrado: se crea otra vez con los mismos datos. Siempre como un
+     * registro nuevo, sin intentar anular el borrado: puede que ya esté viajando al
+     * servidor, y entonces el registro volvería a desaparecer solo. */
+    async restoreLog(entry: TimelineEntry): Promise<'saved' | 'queued'> {
+      return this.createLog(entry.type, payloadOf(entry))
     },
 
     /** Pinta un registro de la cola. También en el día que se esté repasando: la vista
@@ -1278,7 +1304,10 @@ export const useBabiesStore = defineStore('babies', {
         this.reapplyPendingContractions()
         return
       }
-      const others = (e: TimelineEntry) => e.pending !== log.clientUuid
+      // Ni su versión pendiente anterior ni, si ya se envió, la que devolvió el servidor.
+      const others = (e: TimelineEntry) =>
+        e.pending !== log.clientUuid &&
+        (e.data as { client_uuid?: string | null }).client_uuid !== log.clientUuid
       this.timeline = upsertTimelineEntry(this.timeline.filter(others), pendingEntry(log))
       this.dayTimeline = upsertTimelineEntry(this.dayTimeline.filter(others), pendingEntry(log))
     },
@@ -1522,7 +1551,6 @@ export const useBabiesStore = defineStore('babies', {
      * Igual si se cambió tras un intento sin respuesta: puede que el servidor ya
      * tuviera el alta original, y entonces el reenvío no la actualiza. */
     carryOverEditsMadeWhileSending(log: QueuedLog, sentPayload: string, newId: unknown) {
-      if (log.type !== 'feed' && log.type !== 'sleep' && log.type !== 'contraction') return
       if (typeof newId !== 'number') return
 
       const latest = this.offlineQueue.find((l) => l.clientUuid === log.clientUuid)
@@ -1597,6 +1625,8 @@ export const useBabiesStore = defineStore('babies', {
       targetId: number,
       payload: Record<string, unknown>,
     ): Promise<'saved' | 'queued'> {
+      if (targetId < 0) return this.updateUnsent(type, targetId, payload)
+
       const update: QueuedUpdate = {
         babyId: this.current!.id,
         type,
@@ -1638,6 +1668,33 @@ export const useBabiesStore = defineStore('babies', {
             u.queuedAt === update.queuedAt,
         ),
       )
+    },
+
+    /** Cambio sobre un registro que se abrió cuando aún no se había enviado (id
+     * provisional). Si sigue en la cola, sale ya con el cambio. Si salió de ella con el
+     * formulario abierto (se envió, lo envió otra pestaña o lo rechazó el servidor), se
+     * vuelve a encolar con su mismo `client_uuid`: el servidor no lo duplica, devuelve
+     * el que tenga y el cambio se le manda aparte (`carryOverEditsMadeWhileSending`). */
+    async updateUnsent(
+      type: QueuedLogType,
+      tempId: number,
+      payload: Record<string, unknown>,
+    ): Promise<'saved' | 'queued'> {
+      const queued = this.offlineQueue.find((log) => log.tempId === tempId)
+      if (queued) {
+        this.updateQueued(tempId, payload)
+        return this.awaitQueued(queued.clientUuid)
+      }
+      return this.enqueueLog({
+        clientUuid: leftTheQueue.get(tempId) ?? newClientUuid(),
+        tempId,
+        babyId: this.current!.id,
+        type,
+        payload,
+        queuedAt: new Date().toISOString(),
+        attempted: true,
+        editedAfterAttempt: true,
+      })
     },
 
     /** Borra un registro que todavía está en la cola. Si nunca se intentó enviar basta
@@ -1685,6 +1742,7 @@ export const useBabiesStore = defineStore('babies', {
     /** Otra pestaña ha cambiado la cola guardada en el móvil: se lee de nuevo, o la
      * siguiente escritura de esta borraría lo que apuntó la otra. */
     reloadQueues() {
+      for (const log of this.offlineQueue) leftTheQueue.set(log.tempId, log.clientUuid)
       this.offlineQueue = loadQueue()
       this.offlineUpdates = loadUpdates()
       if (!this.current) return
@@ -1696,6 +1754,8 @@ export const useBabiesStore = defineStore('babies', {
 
     removeQueued(clientUuid: string) {
       queueDrainEpoch++
+      const log = this.offlineQueue.find((l) => l.clientUuid === clientUuid)
+      if (log) leftTheQueue.set(log.tempId, clientUuid)
       this.offlineQueue = this.offlineQueue.filter((log) => log.clientUuid !== clientUuid)
       saveQueue(this.offlineQueue)
       this.hidePendingEntry(clientUuid)
@@ -2179,18 +2239,19 @@ export const useBabiesStore = defineStore('babies', {
       id: number,
       payload: UpdateContractionPayload,
     ): Promise<'saved' | 'queued'> {
-      // Todavía en la cola: se cambia en ella, y sale ya con el cambio.
-      const queued = this.offlineQueue.find((log) => log.tempId === id)
-      if (queued) {
-        this.updateQueued(id, { ...payload })
-        return this.awaitVerdict(`create:${queued.clientUuid}`, () =>
-          this.offlineQueue.some((log) => log.clientUuid === queued.clientUuid),
-        )
-      }
       return this.updateOrQueue('contraction', id, { ...payload })
     },
 
-    async deleteContraction(id: number) {
+    async deleteContraction(id: number): Promise<void> {
+      if (id < 0) {
+        const clientUuid =
+          this.offlineQueue.find((log) => log.tempId === id)?.clientUuid ?? leftTheQueue.get(id)
+        const sent = this.contractions.find((c) => c.id > 0 && c.client_uuid === clientUuid)
+        if (clientUuid && sent) return this.deleteContraction(sent.id)
+        if (clientUuid) this.deleteQueued(clientUuid)
+        return
+      }
+
       const previous = this.contractions
       this.contractions = this.contractions.filter((c) => c.id !== id)
       await this.deleteLocalFirst('contraction', id, () => {

@@ -19,14 +19,17 @@ export function formatDecimal(value: number, digits = 1): string {
   })
 }
 
-/** "3,9 h", "4 h": horas con un decimal como mucho (sin ",0"). */
-export function formatHoursShort(hours: number): string {
-  const value = hours.toLocaleString(numberLocale(), {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
+/** "3,45" / "3,4" / "3": hasta `maxDigits` decimales, sin ceros de relleno. */
+export function formatNumber(value: number, maxDigits = 1): string {
+  return value.toLocaleString(numberLocale(), {
+    maximumFractionDigits: maxDigits,
     useGrouping: false,
   })
-  return `${value} h`
+}
+
+/** "3,9 h", "4 h": horas con un decimal como mucho (sin ",0"). */
+export function formatHoursShort(hours: number): string {
+  return `${formatNumber(hours)} h`
 }
 
 /** "45 min", "2 h", "1 h 5 min": una duración en minutos, redondeada. */

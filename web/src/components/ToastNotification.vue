@@ -6,12 +6,16 @@ const toast = useToastStore()
 
 <template>
   <Transition name="toast">
-    <p
+    <div
       v-if="toast.message"
       :key="toast.key"
       role="status"
       class="toast"
       :class="toast.type === 'error' ? 'toast-error' : 'toast-success'"
+      @pointerenter="toast.hold()"
+      @pointerleave="toast.resume()"
+      @focusin="toast.hold()"
+      @focusout="toast.resume()"
     >
       <svg
         v-if="toast.type === 'error'"
@@ -22,6 +26,7 @@ const toast = useToastStore()
         stroke-linecap="round"
         stroke-linejoin="round"
         class="h-4 w-4 shrink-0"
+        aria-hidden="true"
       >
         <circle cx="12" cy="12" r="9" />
         <path d="M12 8v5M12 16h.01" />
@@ -35,11 +40,15 @@ const toast = useToastStore()
         stroke-linecap="round"
         stroke-linejoin="round"
         class="h-4 w-4 shrink-0"
+        aria-hidden="true"
       >
         <path d="M5 13l4 4L19 7" />
       </svg>
       {{ toast.message }}
-    </p>
+      <button v-if="toast.action" type="button" class="toast-action" @click="toast.runAction()">
+        {{ toast.action.label }}
+      </button>
+    </div>
   </Transition>
 </template>
 
@@ -67,6 +76,23 @@ by type is the one thing PequeDex's own version didn't have yet. */
   font-size: 0.9rem;
   text-align: center;
   box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.35);
+}
+
+/* Zona de toque de 44 px sin engordar el aviso. */
+.toast-action {
+  margin: -0.65rem -0.75rem -0.65rem 0;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.toast-action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+  border-radius: 999px;
 }
 
 .toast-success {

@@ -9,6 +9,7 @@ import { useToastStore } from '@/stores/toast'
 import { useUiStore } from '@/stores/ui'
 import BottomSheet from '@/components/BottomSheet.vue'
 import CategoryIcon from '@/components/CategoryIcon.vue'
+import ChipRadioGroup from '@/components/ChipRadioGroup.vue'
 import PasswordField from '@/components/PasswordField.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -19,6 +20,9 @@ import {
   MIN_ACTION_BAR_CATEGORIES,
   type Category,
 } from '@/lib/category'
+import { DIAPER_SIZES } from '@/lib/diaperSize'
+import { FEED_DURATION_OPTIONS, feedDurationLabel } from '@/lib/feedDuration'
+import { TEMPERATURE_METHODS } from '@/lib/temperature'
 import { requestErrorMessage } from '@/lib/api'
 import { storeLocale } from '@/i18n'
 
@@ -416,14 +420,16 @@ async function onToggleMilestones() {
 // pañal nuevo (ver `openSheet()` en DashboardView.vue) - editar uno
 // existente siempre muestra su propia talla ya guardada, nunca este
 // valor por defecto.
+const diaperSizeOptions = computed(() => [
+  { value: '' as DiaperSize | '', label: t('dashboard.diaperForm.sizeUnspecified') },
+  ...DIAPER_SIZES.map((size) => ({ value: size as DiaperSize | '', label: size })),
+])
 const defaultDiaperSize = ref<DiaperSize | ''>('')
 let defaultDiaperSizeSaveToken = 0
 
 async function onSelectDefaultDiaperSize(value: DiaperSize | '') {
   const previous = defaultDiaperSize.value
-  if (value === previous) return
   defaultDiaperSize.value = value
-  feedback.tap()
 
   const token = ++defaultDiaperSizeSaveToken
   try {
@@ -440,15 +446,19 @@ async function onSelectDefaultDiaperSize(value: DiaperSize | '') {
 
 // Mismo patrón que la talla de pañal por defecto: solo preselecciona al
 // CREAR una temperatura (ver `openSheet()` en DashboardView.vue).
-const TEMPERATURE_METHODS: TemperatureMethod[] = ['axila', 'recto', 'oido', 'frente']
+const temperatureMethodOptions = computed(() => [
+  { value: '' as TemperatureMethod | '', label: t('dashboard.temperatureForm.methodUnspecified') },
+  ...TEMPERATURE_METHODS.map((method) => ({
+    value: method as TemperatureMethod | '',
+    label: t(`dashboard.temperatureForm.methods.${method}`),
+  })),
+])
 const defaultTemperatureMethod = ref<TemperatureMethod | ''>('')
 let defaultTemperatureMethodSaveToken = 0
 
 async function onSelectDefaultTemperatureMethod(value: TemperatureMethod | '') {
   const previous = defaultTemperatureMethod.value
-  if (value === previous) return
   defaultTemperatureMethod.value = value
-  feedback.tap()
 
   const token = ++defaultTemperatureMethodSaveToken
   try {
@@ -463,24 +473,23 @@ async function onSelectDefaultTemperatureMethod(value: TemperatureMethod | '') {
 
 // --- Ajustes: duración de toma al pecho por defecto ---
 
-const DEFAULT_FEED_DURATION_OPTIONS = [5, 10, 15, 20, 30, 45]
-
-// Misma razón que el selector del propio formulario "+ Toma" en
-// DashboardView.vue: "45+" es honesto sobre ser un cajón abierto, no
-// una lectura exacta.
-function feedDurationLabel(minutes: number): string {
-  const isTopOption =
-    minutes === DEFAULT_FEED_DURATION_OPTIONS[DEFAULT_FEED_DURATION_OPTIONS.length - 1]
-  return isTopOption ? `${minutes}+ min` : `${minutes} min`
-}
+const feedDurationOptions = computed(() => [
+  {
+    value: null as number | null,
+    label: t('dashboard.feedForm.durationUnspecified'),
+    class: 'col-span-2',
+  },
+  ...FEED_DURATION_OPTIONS.map((minutes) => ({
+    value: minutes as number | null,
+    label: feedDurationLabel(minutes),
+  })),
+])
 const defaultFeedDurationMinutes = ref<number | null>(null)
 let defaultFeedDurationSaveToken = 0
 
 async function onSelectDefaultFeedDuration(value: number | null) {
   const previous = defaultFeedDurationMinutes.value
-  if (value === previous) return
   defaultFeedDurationMinutes.value = value
-  feedback.tap()
 
   const token = ++defaultFeedDurationSaveToken
   try {
@@ -1008,42 +1017,13 @@ watch(
     <div class="mt-6 border-t border-border pt-5">
       <span class="field-label">{{ t('profile.defaultDiaperSize.title') }}</span>
       <p class="text-xs text-text-muted">{{ t('profile.defaultDiaperSize.description') }}</p>
-      <div
-        class="mt-2 flex flex-wrap items-center gap-2"
-        role="radiogroup"
+      <ChipRadioGroup
+        class="mt-2"
+        :model-value="defaultDiaperSize"
+        :options="diaperSizeOptions"
         :aria-label="t('profile.defaultDiaperSize.title')"
-      >
-        <button
-          type="button"
-          role="radio"
-          class="rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition-colors"
-          :class="
-            defaultDiaperSize === ''
-              ? 'border-brand bg-brand/10 text-brand-text'
-              : 'border-border text-text-muted'
-          "
-          :aria-checked="defaultDiaperSize === ''"
-          @click="onSelectDefaultDiaperSize('')"
-        >
-          {{ t('dashboard.diaperForm.sizeUnspecified') }}
-        </button>
-        <button
-          v-for="size in ['0', '1', '2', '3', '4', '5', '6+'] as DiaperSize[]"
-          :key="size"
-          type="button"
-          role="radio"
-          class="rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition-colors"
-          :class="
-            defaultDiaperSize === size
-              ? 'border-brand bg-brand/10 text-brand-text'
-              : 'border-border text-text-muted'
-          "
-          :aria-checked="defaultDiaperSize === size"
-          @click="onSelectDefaultDiaperSize(size)"
-        >
-          {{ size }}
-        </button>
-      </div>
+        @update:model-value="onSelectDefaultDiaperSize"
+      />
     </div>
 
     <div class="mt-4">
@@ -1051,83 +1031,27 @@ watch(
       <p class="text-xs text-text-muted">
         {{ t('profile.defaultTemperatureMethod.description') }}
       </p>
-      <div
-        class="mt-2 flex flex-wrap items-center gap-2"
-        role="radiogroup"
+      <ChipRadioGroup
+        class="mt-2"
+        :model-value="defaultTemperatureMethod"
+        :options="temperatureMethodOptions"
         :aria-label="t('profile.defaultTemperatureMethod.title')"
-      >
-        <button
-          type="button"
-          role="radio"
-          class="rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition-colors"
-          :class="
-            defaultTemperatureMethod === ''
-              ? 'border-brand bg-brand/10 text-brand-text'
-              : 'border-border text-text-muted'
-          "
-          :aria-checked="defaultTemperatureMethod === ''"
-          @click="onSelectDefaultTemperatureMethod('')"
-        >
-          {{ t('dashboard.temperatureForm.methodUnspecified') }}
-        </button>
-        <button
-          v-for="method in TEMPERATURE_METHODS"
-          :key="method"
-          type="button"
-          role="radio"
-          class="rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition-colors"
-          :class="
-            defaultTemperatureMethod === method
-              ? 'border-brand bg-brand/10 text-brand-text'
-              : 'border-border text-text-muted'
-          "
-          :aria-checked="defaultTemperatureMethod === method"
-          @click="onSelectDefaultTemperatureMethod(method)"
-        >
-          {{ t(`dashboard.temperatureForm.methods.${method}`) }}
-        </button>
-      </div>
+        @update:model-value="onSelectDefaultTemperatureMethod"
+      />
     </div>
 
     <div class="mt-4">
       <span class="field-label">{{ t('profile.defaultFeedDuration.title') }}</span>
       <p class="text-xs text-text-muted">{{ t('profile.defaultFeedDuration.description') }}</p>
-      <div
-        class="mt-2 grid grid-cols-4 items-center gap-1.5"
-        role="radiogroup"
+      <ChipRadioGroup
+        class="mt-2"
+        :model-value="defaultFeedDurationMinutes"
+        :options="feedDurationOptions"
         :aria-label="t('profile.defaultFeedDuration.title')"
-      >
-        <button
-          type="button"
-          role="radio"
-          class="col-span-2 rounded-full border-2 px-1 py-1.5 whitespace-nowrap text-sm font-semibold transition-colors"
-          :class="
-            defaultFeedDurationMinutes === null
-              ? 'border-brand bg-brand/10 text-brand-text'
-              : 'border-border text-text-muted'
-          "
-          :aria-checked="defaultFeedDurationMinutes === null"
-          @click="onSelectDefaultFeedDuration(null)"
-        >
-          {{ t('dashboard.feedForm.durationUnspecified') }}
-        </button>
-        <button
-          v-for="minutes in DEFAULT_FEED_DURATION_OPTIONS"
-          :key="minutes"
-          type="button"
-          role="radio"
-          class="rounded-full border-2 px-1 py-1.5 whitespace-nowrap text-sm font-semibold transition-colors"
-          :class="
-            defaultFeedDurationMinutes === minutes
-              ? 'border-brand bg-brand/10 text-brand-text'
-              : 'border-border text-text-muted'
-          "
-          :aria-checked="defaultFeedDurationMinutes === minutes"
-          @click="onSelectDefaultFeedDuration(minutes)"
-        >
-          {{ feedDurationLabel(minutes) }}
-        </button>
-      </div>
+        layout="grid grid-cols-4 items-center gap-1.5"
+        chip="px-1"
+        @update:model-value="onSelectDefaultFeedDuration"
+      />
     </div>
 
     <form

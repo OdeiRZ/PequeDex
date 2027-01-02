@@ -13,6 +13,7 @@ import {
   type DiaperSize,
   type DiaperType,
   type Feed,
+  type FeedSide,
   type FeedType,
   type GrowthMeasurement,
   type MilestoneCategory,
@@ -23,7 +24,7 @@ import {
   type TemperatureMethod,
   type TimelineEntry,
 } from '@/stores/babies'
-import { useToastStore } from '@/stores/toast'
+import { useToastStore, type ToastAction } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
 import { needsFullVitaminDHistory, VITAMIN_D_RECENT_DAYS } from '@/composables/useVitaminDReminder'
 import ActionBar from '@/components/ActionBar.vue'
@@ -31,15 +32,19 @@ import AppMark from '@/components/AppMark.vue'
 import BabyOnboardingWizard from '@/components/BabyOnboardingWizard.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import CategoryIcon from '@/components/CategoryIcon.vue'
+import ChipRadioGroup from '@/components/ChipRadioGroup.vue'
 import DailyAlertsCard from '@/components/DailyAlertsCard.vue'
 import VaccinationsLinkCard from '@/components/VaccinationsLinkCard.vue'
 import DailyRhythm from '@/components/DailyRhythm.vue'
 import DateTimeWheel from '@/components/DateTimeWheel.vue'
 import DeleteButton from '@/components/DeleteButton.vue'
 import EntryCard from '@/components/EntryCard.vue'
+import InviteCodePanel from '@/components/InviteCodePanel.vue'
 import MilestoneStories from '@/components/MilestoneStories.vue'
 import MilestoneStoryViewer from '@/components/MilestoneStoryViewer.vue'
+import NotesField from '@/components/NotesField.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import StepperField from '@/components/StepperField.vue'
 import TemperatureCard from '@/components/TemperatureCard.vue'
 import TodaySummary from '@/components/TodaySummary.vue'
 import SoundsLinkCard from '@/components/SoundsLinkCard.vue'
@@ -50,10 +55,12 @@ import { DIAPER_PEE_COLOR, DIAPER_RESIDUE_COLOR_HEX } from '@/lib/diaperResidueC
 import { MILK_TYPE_DROPLET_FILL } from '@/lib/milkType'
 import { milestoneCategories, milestoneCategoryEmoji } from '@/lib/milestoneCategory'
 import { nowForInput, toLocalInputValue, toUtcIso } from '@/lib/datetimeInput'
-import { FEED_DURATION_OPTIONS, feedMinutesForElapsed } from '@/lib/feedDuration'
+import { FEED_DURATION_OPTIONS, feedDurationLabel, feedMinutesForElapsed } from '@/lib/feedDuration'
+import { feedDefaults } from '@/lib/feedDefaults'
+import { DIAPER_SIZES } from '@/lib/diaperSize'
 import { waitAtMost } from '@/lib/waitAtMost'
 import { getBabyAge } from '@/lib/babyAge'
-import { isUnderThreeMonths, recentTemperatures } from '@/lib/temperature'
+import { isUnderThreeMonths, recentTemperatures, TEMPERATURE_METHODS } from '@/lib/temperature'
 import { computeDailyAlerts } from '@/lib/dailyAlerts'
 import { isNetworkError } from '@/lib/offlineQueue'
 import { usePendingWritesStore } from '@/stores/pendingWrites'
@@ -105,7 +112,7 @@ import {
   type DayCounts,
   type TimelineListItem,
 } from '@/lib/timelineEntry'
-import { formatDurationMinutes } from '@/lib/formatNumber'
+import { formatDurationMinutes, formatNumber } from '@/lib/formatNumber'
 
 const auth = useAuthStore()
 const babies = useBabiesStore()
@@ -612,14 +619,16 @@ type Sheet = Category | 'settings' | 'addBaby' | 'vitaminDHistory' | null
 const activeSheet = ref<Sheet>(null)
 
 function openSheet(sheet: Exclude<Sheet, null>) {
+  entryNotes.value = ''
   if (sheet === 'feed') {
-    feedType.value = 'pecho'
-    feedSide.value = 'izquierdo'
-    feedMilkType.value = 'leche'
-    // '10' (not '') - matches the field's own min="1" and the
-    // stepper's +/-10 unit. An empty field next to a stepper read as
-    // broken/incomplete rather than "not filled in yet".
-    feedAmountMl.value = '10'
+    // El lado contrario al de la última toma de pecho y la cantidad del último
+    // biberón (lib/feedDefaults.ts): lo que casi siempre se iba a poner a mano.
+    const defaults = feedDefaults(babies.timeline)
+    feedType.value = defaults.type
+    feedSide.value = defaults.side
+    lastFeedSide.value = defaults.lastSide
+    feedMilkType.value = defaults.milkType
+    feedAmountMl.value = String(defaults.amountMl)
     feedStartedAt.value = nowForInput()
     // Preselecciona la duración por defecto del perfil (Tu cuenta) solo
     // al crear - solo tiene efecto visible una vez se elige "Pecho",
@@ -665,8 +674,10 @@ function openSheet(sheet: Exclude<Sheet, null>) {
     milestoneRemovePhoto.value = false
     lastSuggestedTitle.value = ''
   } else if (sheet === 'settings') {
+    babyName.value = babies.current?.name ?? ''
     babySex.value = babies.current?.sex ?? ''
     babyBirthDate.value = babies.current?.birth_date ?? ''
+    babyDueDate.value = babies.current?.due_date ?? ''
     confirmingLeave.value = false
     leaveError.value = null
     // Pre-filled from the existing schedule when editing one, or
@@ -689,6 +700,16 @@ function openSheet(sheet: Exclude<Sheet, null>) {
 function closeSheet() {
   activeSheet.value = null
 }
+
+// Nota opcional del registro que se esté creando o editando. Una sola para todos los
+// formularios, porque solo hay una hoja abierta a la vez; `sheetOpenings` cambia la
+// `key` del campo para que cada apertura empiece de cero (ver NotesField.vue).
+const entryNotes = ref('')
+const sheetOpenings = ref(0)
+watch(activeSheet, (sheet) => {
+  if (sheet) sheetOpenings.value++
+})
+const entryNotesPayload = () => entryNotes.value.trim() || null
 
 // closeSheet() también se llama tras un guardado con éxito (ya tiene su
 // propio tap/success) - esta envoltura es solo para los botones
@@ -729,7 +750,7 @@ const actionBarItems = computed(() => {
 // --- Registro rápido: toma ---
 
 const feedType = ref<FeedType>('pecho')
-const feedSide = ref<'izquierdo' | 'derecho' | 'ambos'>('izquierdo')
+const feedSide = ref<FeedSide>('izquierdo')
 const feedMilkType = ref<MilkType>('leche')
 const feedAmountMl = ref('')
 const feedStartedAt = ref('')
@@ -740,38 +761,8 @@ const feedStartedAt = ref('')
 // cronometra la toma), no 0.
 const feedDurationMinutes = ref<number | null>(null)
 const savingFeed = ref(false)
-
-// Stepper flanking the plain number input, not replacing it - a round
-// +/-10ml nudge covers the common case (topping up a bottle amount
-// mid-registro) without losing the ability to type an exact odd
-// number (87ml, say) that a stepper alone could never reach in one tap.
-function adjustFeedAmount(deltaMl: number) {
-  const current = Number(feedAmountMl.value) || 0
-  feedAmountMl.value = String(Math.max(0, current + deltaMl))
-}
-
-// Holding a stepper button repeats the nudge instead of requiring one
-// tap per 10ml - a short delay before the first repeat (so a normal
-// quick tap never double-fires), then a steady interval. Cleared on
-// every release path (pointerup/cancel/leave) since a stray held
-// pointer that never fires "up" over the button would otherwise keep
-// nudging forever.
-let feedAmountRepeatTimeout: ReturnType<typeof setTimeout> | undefined
-let feedAmountRepeatInterval: ReturnType<typeof setInterval> | undefined
-
-function startFeedAmountRepeat(deltaMl: number) {
-  adjustFeedAmount(deltaMl)
-  feedAmountRepeatTimeout = setTimeout(() => {
-    feedAmountRepeatInterval = setInterval(() => adjustFeedAmount(deltaMl), 90)
-  }, 420)
-}
-
-function stopFeedAmountRepeat() {
-  clearTimeout(feedAmountRepeatTimeout)
-  clearInterval(feedAmountRepeatInterval)
-}
-
-onUnmounted(stopFeedAmountRepeat)
+// Lado de la última toma de pecho, para decirlo junto al selector. Solo al crear.
+const lastFeedSide = ref<FeedSide | null>(null)
 
 // null while creating a new feed; the id of the one being edited
 // otherwise - same convention as editingMilestoneId.
@@ -821,22 +812,17 @@ function onSelectFeedMilkType(value: MilkType) {
 // para que el selector se leyera de un vistazo y se ha vuelto a poner a
 // petición expresa, con la condición de que el bloque no pase de dos líneas
 // en una pantalla de 360 px (lo comprueba e2e/feed-duration-layout.spec.ts).
-const feedDurationOptions = FEED_DURATION_OPTIONS
-
-// The last option reads "45+", not "45" - a flat "45" implies an exact
-// reading nobody actually took (nothing here times a feed to the
-// minute), while "45+" is honest about being an open-ended top bucket,
-// same reasoning Finalizar below relies on when it caps a long feed at
-// this same option.
-function feedDurationLabel(minutes: number): string {
-  const isTopOption = minutes === feedDurationOptions[feedDurationOptions.length - 1]
-  return isTopOption ? `${minutes}+ min` : `${minutes} min`
-}
-
-function onSelectFeedDuration(value: number | null) {
-  if (value !== feedDurationMinutes.value) feedback.select()
-  feedDurationMinutes.value = value
-}
+const feedDurationOptions = computed(() => [
+  {
+    value: null as number | null,
+    label: t('dashboard.feedForm.durationUnspecified'),
+    class: 'col-span-2',
+  },
+  ...FEED_DURATION_OPTIONS.map((minutes) => ({
+    value: minutes as number | null,
+    label: feedDurationLabel(minutes),
+  })),
+])
 
 function openFeedEdit(feed: Feed) {
   editingFeedId.value = feed.id
@@ -848,6 +834,8 @@ function openFeedEdit(feed: Feed) {
   feedDurationMinutes.value = feed.ended_at
     ? Math.round((new Date(feed.ended_at).getTime() - new Date(feed.started_at).getTime()) / 60_000)
     : null
+  lastFeedSide.value = null
+  entryNotes.value = feed.notes ?? ''
   activeSheet.value = 'feed'
 }
 
@@ -883,6 +871,7 @@ async function onSubmitFeed() {
       amount_ml: feedType.value === 'biberon' ? Number(feedAmountMl.value) : undefined,
       started_at: startedAtIso,
       ended_at: feedEndedAtIso(startedAtIso),
+      notes: entryNotesPayload(),
     }
 
     if (editingFeedId.value) {
@@ -892,11 +881,7 @@ async function onSubmitFeed() {
       const result = await babies.createFeed(payload)
       toast.show(result === 'queued' ? t('offline.queued') : t('dashboard.feedForm.toastCreated'))
     }
-    // Fire-and-forget: the prediction is a nice-to-have next to the
-    // save that already succeeded (the timeline entry is there
-    // regardless), so a failed refresh here shouldn't surface as a
-    // save error - it'll just catch up on the next visit or poll.
-    void babies.fetchFeedPrediction().catch(() => {})
+    refreshPrediction('feed')
     closeSheet()
   } catch (error) {
     toast.show(saveErrorMessage(error), 'error')
@@ -933,25 +918,12 @@ function entryFeedCanFinish(entry: (typeof babies.timeline)[number]): boolean {
 // pulsar: hasta 45 min se redondea hacia arriba a la franja más próxima, y
 // por encima se guarda el tiempo real en vez de recortarlo a 45 (ver
 // lib/feedDuration.ts).
-const roundUpToFeedDurationOption = feedMinutesForElapsed
-
 async function onFinishFeed(feed: Feed) {
   feedback.tap()
 
-  // Toma creada sin conexión, todavía en cola: se cambia en la cola.
-  if (feed.id < 0) {
-    const startedMs = new Date(feed.started_at).getTime()
-    const minutes = roundUpToFeedDurationOption(Math.max((Date.now() - startedMs) / 60_000, 0))
-    babies.updateQueued(feed.id, {
-      ended_at: new Date(Math.min(startedMs + minutes * 60_000, Date.now())).toISOString(),
-    })
-    toast.show(t('offline.queued'))
-    return
-  }
-
   const startedAtMs = new Date(feed.started_at).getTime()
   const elapsedMinutes = (Date.now() - startedAtMs) / 60_000
-  const roundedMinutes = roundUpToFeedDurationOption(Math.max(elapsedMinutes, 0))
+  const roundedMinutes = feedMinutesForElapsed(elapsedMinutes)
   // Recortado a "ahora mismo" igual que feedEndedAtIso() - redondear
   // hacia arriba puede empujar el fin más allá del instante real
   // (p.ej. 11 minutos transcurridos -> franja de 15), y la API rechaza
@@ -965,6 +937,7 @@ async function onFinishFeed(feed: Feed) {
       milk_type: feed.milk_type ?? undefined,
       started_at: feed.started_at,
       ended_at: new Date(endedAtMs).toISOString(),
+      notes: feed.notes,
     })
     if (result === 'queued') {
       toast.show(t('offline.queued'))
@@ -1000,6 +973,7 @@ function openSleepEdit(sleep: Sleep) {
   sleepStartedAt.value = toLocalInputValue(sleep.started_at)
   sleepStillOngoing.value = sleep.ended_at === null
   sleepEndedAt.value = sleep.ended_at ? toLocalInputValue(sleep.ended_at) : nowForInput()
+  entryNotes.value = sleep.notes ?? ''
   activeSheet.value = 'sleep'
 }
 
@@ -1013,17 +987,11 @@ function openSleepEdit(sleep: Sleep) {
 async function onFinishSleep(sleep: Sleep) {
   feedback.tap()
 
-  // Sueño creado sin conexión, todavía en cola: se cambia en la cola.
-  if (sleep.id < 0) {
-    babies.updateQueued(sleep.id, { ended_at: new Date().toISOString() })
-    toast.show(t('offline.queued'))
-    return
-  }
-
   try {
     const result = await babies.updateSleep(sleep.id, {
       started_at: sleep.started_at,
       ended_at: new Date().toISOString(),
+      notes: sleep.notes,
     })
     if (result === 'queued') {
       toast.show(t('offline.queued'))
@@ -1043,6 +1011,7 @@ async function onSubmitSleep() {
     const payload = {
       started_at: toUtcIso(sleepStartedAt.value),
       ended_at: sleepStillOngoing.value ? null : toUtcIso(sleepEndedAt.value),
+      notes: entryNotesPayload(),
     }
 
     if (editingSleepId.value) {
@@ -1052,10 +1021,7 @@ async function onSubmitSleep() {
       const result = await babies.createSleep(payload)
       toast.show(result === 'queued' ? t('offline.queued') : t('dashboard.sleepForm.toastCreated'))
     }
-    // Fire-and-forget, same reasoning as onSubmitFeed's prediction
-    // refresh: the save already succeeded, a failed refresh here
-    // shouldn't surface as a save error.
-    void babies.fetchSleepPrediction().catch(() => {})
+    refreshPrediction('sleep')
     closeSheet()
   } catch (error) {
     toast.show(saveErrorMessage(error), 'error')
@@ -1135,17 +1101,13 @@ function onSelectDiaperResidueColor(value: DiaperResidueColor | '') {
   diaperResidueColor.value = value
 }
 
-// No ligada a una marca concreta - el estándar genérico que usa la
-// mayoría de fabricantes en España, de "1" a "6+" (sin "RN", a petición
-// expresa). Opcional, igual que el color de las heces: no todo el mundo
-// quiere anotarla cada vez, y aplica igual a mojado/sucio/ambos (a
-// diferencia del color, que solo tiene sentido con algo que mirar).
-const DIAPER_SIZES: DiaperSize[] = ['0', '1', '2', '3', '4', '5', '6+']
-
-function onSelectDiaperSize(value: DiaperSize | '') {
-  if (value !== diaperSize.value) feedback.select()
-  diaperSize.value = value
-}
+// Opcional, igual que el color de las heces: no todo el mundo quiere anotarla cada vez.
+// Aplica igual a mojado/sucio/ambos (a diferencia del color, que solo tiene sentido con
+// algo que mirar).
+const diaperSizeOptions = computed(() => [
+  { value: '' as DiaperSize | '', label: t('dashboard.diaperForm.sizeUnspecified') },
+  ...DIAPER_SIZES.map((size) => ({ value: size as DiaperSize | '', label: size })),
+])
 
 function openDiaperEdit(diaperChange: DiaperChange) {
   editingDiaperId.value = diaperChange.id
@@ -1153,6 +1115,7 @@ function openDiaperEdit(diaperChange: DiaperChange) {
   diaperResidueColor.value = diaperChange.residue_color ?? ''
   diaperSize.value = diaperChange.size ?? ''
   diaperChangedAt.value = toLocalInputValue(diaperChange.changed_at)
+  entryNotes.value = diaperChange.notes ?? ''
   activeSheet.value = 'diaper'
 }
 
@@ -1165,6 +1128,7 @@ async function onSubmitDiaper() {
       type: diaperType.value,
       residue_color: diaperType.value === 'mojado' ? null : diaperResidueColor.value || null,
       size: diaperSize.value || null,
+      notes: entryNotesPayload(),
     }
 
     if (editingDiaperId.value) {
@@ -1265,8 +1229,6 @@ const temperatureMeasuredAt = ref('')
 const savingTemperature = ref(false)
 const editingTemperatureId = ref<number | null>(null)
 
-const TEMPERATURE_METHODS: TemperatureMethod[] = ['axila', 'recto', 'oido', 'frente']
-
 const temperatureMethodLabels = computed<Record<string, string>>(() => ({
   axila: t('dashboard.temperatureForm.methods.axila'),
   recto: t('dashboard.temperatureForm.methods.recto'),
@@ -1274,24 +1236,20 @@ const temperatureMethodLabels = computed<Record<string, string>>(() => ({
   frente: t('dashboard.temperatureForm.methods.frente'),
 }))
 
-// Mismo stepper de ±0,1 que el de ml de las tomas, sin salirse del rango
-// que acepta el backend (34-43 °C).
-function adjustTemperature(delta: number) {
-  const current = Number(temperatureCelsius.value) || 37
-  const next = Math.min(43, Math.max(34, Math.round((current + delta) * 10) / 10))
-  temperatureCelsius.value = next.toFixed(1)
-}
-
-function onSelectTemperatureMethod(value: TemperatureMethod | '') {
-  if (value !== temperatureMethod.value) feedback.select()
-  temperatureMethod.value = value
-}
+const temperatureMethodOptions = computed(() => [
+  { value: '' as TemperatureMethod | '', label: t('dashboard.temperatureForm.methodUnspecified') },
+  ...TEMPERATURE_METHODS.map((method) => ({
+    value: method as TemperatureMethod | '',
+    label: temperatureMethodLabels.value[method]!,
+  })),
+])
 
 function openTemperatureEdit(temperature: Temperature) {
   editingTemperatureId.value = temperature.id
   temperatureCelsius.value = temperature.celsius.toFixed(1)
   temperatureMethod.value = temperature.method ?? ''
   temperatureMeasuredAt.value = toLocalInputValue(temperature.measured_at)
+  entryNotes.value = temperature.notes ?? ''
   activeSheet.value = 'temperature'
 }
 
@@ -1303,6 +1261,7 @@ async function onSubmitTemperature() {
       measured_at: toUtcIso(temperatureMeasuredAt.value),
       celsius: Number(temperatureCelsius.value),
       method: temperatureMethod.value || null,
+      notes: entryNotesPayload(),
     }
 
     if (editingTemperatureId.value) {
@@ -1368,41 +1327,64 @@ function entryEndTimeFor(entry: TimelineEntry): string | undefined {
   return entryEndTime(entry, dateLocale.value)
 }
 
+// Las predicciones salen de las tomas y los sueños: tras tocar uno se piden de nuevo. Sin
+// esperar y sin avisar si falla: se ponen al día en la siguiente visita.
+function refreshPrediction(type: TimelineEntry['type']) {
+  if (type === 'feed') void babies.fetchFeedPrediction().catch(() => {})
+  if (type === 'sleep') void babies.fetchSleepPrediction().catch(() => {})
+}
+
+// La papelera borra con un solo toque; "Deshacer" cubre el toque sin querer.
+function undoAction(run: () => Promise<unknown>): ToastAction {
+  const babyId = babies.current?.id
+  return {
+    label: t('dashboard.undo.action'),
+    run: async () => {
+      // Se cambió de bebé con el aviso en pantalla: no se apunta al que no es.
+      if (babies.current?.id !== babyId) return
+      try {
+        await run()
+        toast.show(t('dashboard.undo.done'))
+      } catch (error) {
+        toast.show(saveErrorMessage(error), 'error')
+      }
+    },
+  }
+}
+
 async function onDeleteEntry(entry: (typeof babies.timeline)[number]) {
   const key = entry.type === 'diaper_change' ? 'diaper' : entry.type
+  const undo = undoAction(async () => {
+    await babies.restoreLog(entry)
+    refreshPrediction(entry.type)
+  })
 
   // Todavía en la cola sin conexión: se quita de ella (y del servidor, si ya se
   // estaba enviando).
   if (entry.pending) {
     babies.deleteQueued(entry.pending)
-    toast.show(t(`dashboard.toastRemoved.${key}`))
+    toast.show(t(`dashboard.toastRemoved.${key}`), 'success', undo)
     return
   }
 
   try {
     if (entry.type === 'feed') {
       await babies.deleteFeed(entry.data.id)
-      void babies.fetchFeedPrediction().catch(() => {})
     } else if (entry.type === 'sleep') {
       await babies.deleteSleep(entry.data.id)
-      void babies.fetchSleepPrediction().catch(() => {})
     } else if (entry.type === 'temperature') {
       await babies.deleteTemperature(entry.data.id)
     } else {
       await babies.deleteDiaperChange(entry.data.id)
     }
-    toast.show(t(`dashboard.toastRemoved.${key}`))
+    refreshPrediction(entry.type)
+    toast.show(t(`dashboard.toastRemoved.${key}`), 'success', undo)
   } catch {
     toast.show(t(`dashboard.removeError.${key}`), 'error')
   }
 }
 
 function onOpenEntry(entry: (typeof babies.timeline)[number]) {
-  // Sin id real todavía: no se puede editar hasta que se envíe.
-  if (entry.pending) {
-    toast.show(t('offline.pendingNoEdit'))
-    return
-  }
   if (entry.type === 'feed') {
     openFeedEdit(entry.data)
   } else if (entry.type === 'sleep') {
@@ -1414,10 +1396,23 @@ function onOpenEntry(entry: (typeof babies.timeline)[number]) {
   }
 }
 
-async function onDeleteGrowthMeasurement(id: number) {
+async function onDeleteGrowthMeasurement(measurement: GrowthMeasurement) {
+  const { measured_at, weight_grams, height_cm, head_circumference_cm, notes } = measurement
   try {
-    await babies.deleteGrowthMeasurement(id)
-    toast.show(t('dashboard.toastRemoved.growth'))
+    await babies.deleteGrowthMeasurement(measurement.id)
+    toast.show(
+      t('dashboard.toastRemoved.growth'),
+      'success',
+      undoAction(() =>
+        babies.createGrowthMeasurement({
+          measured_at: measured_at.slice(0, 10),
+          weight_grams,
+          height_cm,
+          head_circumference_cm,
+          notes,
+        }),
+      ),
+    )
   } catch {
     toast.show(t('dashboard.removeError.growth'), 'error')
   }
@@ -1488,8 +1483,6 @@ async function onToggleMilestoneLike() {
   }
 }
 
-const inviteCode = computed(() => babies.current?.invite_code ?? '')
-
 // Colapsado siempre al entrar - solo hace falta una vez, al vincular al
 // otro cuidador, y ocupar espacio fijo en cada visita (que es constante,
 // para el registro rápido) no compensa. No se recuerda entre visitas.
@@ -1499,8 +1492,10 @@ const inviteCodeExpanded = ref(false)
 // percentiles de crecimiento OMS. Ambos opcionales - si faltan, el
 // backend simplemente no calcula percentiles. ---
 
+const babyName = ref('')
 const babySex = ref<BabySex | ''>('')
 const babyBirthDate = ref('')
+const babyDueDate = ref('')
 const savingBabySettings = ref(false)
 const confirmingLeave = ref(false)
 const leaving = ref(false)
@@ -1673,20 +1668,6 @@ const heroSexLabel = computed(() => {
   return null
 })
 
-const babySettingsButtonLabel = computed(() => {
-  if (!babies.current) return t('dashboard.babySettingsButton')
-
-  const parts: string[] = []
-
-  if (babies.current.sex === 'nino') parts.push(t('dashboard.babySettings.sexBoy'))
-  if (babies.current.sex === 'nina') parts.push(t('dashboard.babySettings.sexGirl'))
-  if (babies.current.birth_date) {
-    parts.push(parseDateOnly(babies.current.birth_date).toLocaleDateString(dateLocale.value))
-  }
-
-  return parts.length > 0 ? parts.join(' · ') : t('dashboard.babySettingsButton')
-})
-
 // Retints the brand accent (see base.css) as soon as a sex is picked in
 // the segmented control - not just after "Guardar" - by reading the
 // live form value while the settings sheet is open, falling back to the
@@ -1726,8 +1707,10 @@ async function onSaveBabySettings() {
   try {
     const saves = [
       babies.updateBaby({
+        name: babyName.value.trim() || null,
         sex: babySex.value || null,
         birth_date: babyBirthDate.value || null,
+        due_date: babyDueDate.value || null,
       }),
     ]
     // Only upserts a schedule row when there's actually one to create or
@@ -1820,15 +1803,6 @@ async function onDeleteBaby() {
   }
 }
 
-async function onRegenerateInviteCode() {
-  try {
-    await babies.regenerateInviteCode()
-    toast.show(t('dashboard.toastInviteRegenerated'))
-  } catch {
-    toast.show(t('dashboard.inviteCodeError'), 'error')
-  }
-}
-
 // --- Crecimiento: peso / talla / perímetro craneal, con percentil OMS
 // calculado por el backend cuando el bebé tiene sexo y fecha de
 // nacimiento. ---
@@ -1849,6 +1823,7 @@ function openGrowthEdit(measurement: GrowthMeasurement) {
     : ''
   growthHeightCm.value = measurement.height_cm?.toString() ?? ''
   growthHeadCircumferenceCm.value = measurement.head_circumference_cm?.toString() ?? ''
+  entryNotes.value = measurement.notes ?? ''
   growthError.value = null
   activeSheet.value = 'growth'
 }
@@ -1867,6 +1842,7 @@ async function onSubmitGrowth() {
       head_circumference_cm: growthHeadCircumferenceCm.value
         ? Number(growthHeadCircumferenceCm.value)
         : null,
+      notes: entryNotesPayload(),
     }
 
     if (editingGrowthId.value) {
@@ -1890,19 +1866,35 @@ function formatPercentile(value: number | null): string {
     : t('dashboard.growth.percentile', { value })
 }
 
+// Solo las últimas: con los meses la lista se hacía interminable al final de la pantalla.
+// La evolución entera se ve en Estadísticas.
+const GROWTH_PREVIEW = 3
+const growthExpanded = ref(false)
+const visibleGrowth = computed(() =>
+  growthExpanded.value
+    ? babies.growthMeasurements
+    : babies.growthMeasurements.slice(0, GROWTH_PREVIEW),
+)
+
+function growthDateLabel(measurement: GrowthMeasurement): string {
+  return parseDateOnly(measurement.measured_at.slice(0, 10)).toLocaleDateString(dateLocale.value)
+}
+
 function growthTitle(measurement: (typeof babies.growthMeasurements)[number]): string {
   const parts: string[] = []
 
   if (measurement.weight_grams) {
-    const weightKg = parseFloat((measurement.weight_grams / 1000).toFixed(2))
+    const weightKg = formatNumber(measurement.weight_grams / 1000, 2)
     parts.push(`${weightKg} kg (${formatPercentile(measurement.weight_percentile)})`)
   }
   if (measurement.height_cm) {
-    parts.push(`${measurement.height_cm} cm (${formatPercentile(measurement.height_percentile)})`)
+    parts.push(
+      `${formatNumber(measurement.height_cm, 1)} cm (${formatPercentile(measurement.height_percentile)})`,
+    )
   }
   if (measurement.head_circumference_cm) {
     parts.push(
-      `${t('dashboard.growth.headCircumferenceShort')} ${measurement.head_circumference_cm} cm (${formatPercentile(measurement.head_circumference_percentile)})`,
+      `${t('dashboard.growth.headCircumferenceShort')} ${formatNumber(measurement.head_circumference_cm, 1)} cm (${formatPercentile(measurement.head_circumference_percentile)})`,
     )
   }
 
@@ -2177,6 +2169,7 @@ const sleepPredictionDue = computed(() => {
     <div
       v-if="loading"
       class="flex flex-1 flex-col items-center justify-center gap-4 text-text-muted"
+      role="status"
     >
       <AppMark full wiggle-toes beat-heart :size="72" />
       {{ t('common.loading') }}
@@ -2232,6 +2225,8 @@ const sleepPredictionDue = computed(() => {
           <div
             v-if="babies.babies.length > 1"
             class="dash-enter -mb-3 flex gap-2 overflow-x-auto pb-1"
+            role="group"
+            :aria-label="t('dashboard.babySwitcher.label')"
           >
             <button
               v-for="baby in babies.babies"
@@ -2243,6 +2238,7 @@ const sleepPredictionDue = computed(() => {
                   ? 'baby-pill-active bg-brand text-brand-ink shadow-sm'
                   : 'bg-surface text-text-muted hover:text-text'
               "
+              :aria-pressed="baby.id === babies.current?.id"
               @click="onSwitchBaby(baby.id)"
             >
               {{ baby.name || t('dashboard.babySwitcher.unnamed') }}
@@ -2283,7 +2279,7 @@ const sleepPredictionDue = computed(() => {
               <button
                 type="button"
                 class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/20"
-                :aria-label="babySettingsButtonLabel"
+                :aria-label="t('dashboard.babySettingsButton')"
                 @click="openSheet('settings')"
               >
                 <svg
@@ -2356,22 +2352,12 @@ const sleepPredictionDue = computed(() => {
                 }}</span>
               </span>
             </button>
-            <div
+            <InviteCodePanel
               v-if="inviteCodeExpanded"
-              class="relative mt-3 flex items-center justify-between gap-2 rounded-xl bg-white/15 px-3 py-2 text-sm"
-            >
-              <span>{{ t('dashboard.inviteCodeLabel') }}</span>
-              <div class="flex items-center gap-2">
-                <code class="font-bold tracking-wider tabular-nums">{{ inviteCode }}</code>
-                <button
-                  type="button"
-                  class="text-xs font-semibold underline underline-offset-2"
-                  @click="onRegenerateInviteCode"
-                >
-                  {{ t('dashboard.regenerateInviteCode') }}
-                </button>
-              </div>
-            </div>
+              class="relative mt-3"
+              :code="babies.current.invite_code"
+              :baby-name="babies.current.name"
+            />
           </div>
 
           <RouterLink
@@ -2638,6 +2624,7 @@ const sleepPredictionDue = computed(() => {
                       entryTemperatureBadge(item.entry, t)
                     "
                     :gauge="entryTemperatureGauge(item.entry)"
+                    :description="item.entry.data.notes"
                     :pending="!!item.entry.pending"
                     :swipe-to-delete="auth.user?.swipe_to_delete_enabled"
                     :style="{ '--stagger-index': index }"
@@ -2701,20 +2688,34 @@ const sleepPredictionDue = computed(() => {
                 class="relative flex flex-col gap-2"
               >
                 <EntryCard
-                  v-for="(measurement, index) in babies.growthMeasurements"
+                  v-for="(measurement, index) in visibleGrowth"
                   :key="measurement.id"
                   category="growth"
                   :title="growthTitle(measurement)"
-                  :meta="new Date(measurement.measured_at).toLocaleDateString(dateLocale)"
+                  :meta="growthDateLabel(measurement)"
+                  :description="measurement.notes"
                   :swipe-to-delete="auth.user?.swipe_to_delete_enabled"
                   :style="{ '--stagger-index': index }"
                   @open="openGrowthEdit(measurement)"
                 >
                   <template #actions>
-                    <DeleteButton @click="onDeleteGrowthMeasurement(measurement.id)" />
+                    <DeleteButton @click="onDeleteGrowthMeasurement(measurement)" />
                   </template>
                 </EntryCard>
               </TransitionGroup>
+              <button
+                v-if="babies.growthMeasurements.length > GROWTH_PREVIEW"
+                type="button"
+                class="self-center py-1.5 text-sm font-semibold text-brand-text"
+                :aria-expanded="growthExpanded"
+                @click="growthExpanded = !growthExpanded"
+              >
+                {{
+                  growthExpanded
+                    ? t('dashboard.growth.showLess')
+                    : t('dashboard.growth.showAll', { count: babies.growthMeasurements.length })
+                }}
+              </button>
               <p
                 v-if="babies.growthMeasurements.length === 0"
                 class="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-text-muted"
@@ -2738,12 +2739,21 @@ const sleepPredictionDue = computed(() => {
             {{ editingFeedId ? t('dashboard.feedForm.editTitle') : t('dashboard.quickLog.feed') }}
           </h3>
           <form class="flex flex-col gap-4" @submit.prevent="onSubmitFeed">
-            <SegmentedControl v-model="feedType" :options="feedTypeOptions" />
             <SegmentedControl
-              v-if="feedType === 'pecho'"
-              v-model="feedSide"
-              :options="feedSideOptions"
+              v-model="feedType"
+              :options="feedTypeOptions"
+              :aria-label="t('dashboard.feedForm.type')"
             />
+            <div v-if="feedType === 'pecho'">
+              <SegmentedControl
+                v-model="feedSide"
+                :options="feedSideOptions"
+                :aria-label="t('dashboard.feedForm.side')"
+              />
+              <p v-if="lastFeedSide" class="mt-1.5 text-xs text-text-muted">
+                {{ t(`dashboard.feedForm.lastSide.${lastFeedSide}`) }}
+              </p>
+            </div>
             <div v-if="feedType === 'pecho'">
               <span class="field-label">{{ t('dashboard.feedForm.milkTypeLabel') }}</span>
               <div class="grid grid-cols-2 gap-2">
@@ -2776,76 +2786,28 @@ const sleepPredictionDue = computed(() => {
             </div>
             <div v-if="feedType === 'pecho'">
               <span class="field-label">{{ t('dashboard.feedForm.durationLabel') }}</span>
-              <div
-                class="grid grid-cols-4 items-center gap-1.5"
-                data-testid="feed-duration-options"
-              >
-                <button
-                  type="button"
-                  class="col-span-2 rounded-full border-2 px-1 py-1.5 whitespace-nowrap text-sm font-semibold transition-colors"
-                  :class="
-                    feedDurationMinutes === null
-                      ? 'border-brand bg-brand/10 text-brand-text'
-                      : 'border-border text-text-muted'
-                  "
-                  :aria-pressed="feedDurationMinutes === null"
-                  @click="onSelectFeedDuration(null)"
-                >
-                  {{ t('dashboard.feedForm.durationUnspecified') }}
-                </button>
-                <button
-                  v-for="minutes in feedDurationOptions"
-                  :key="minutes"
-                  type="button"
-                  class="rounded-full border-2 px-1 py-1.5 whitespace-nowrap text-sm font-semibold transition-colors"
-                  :class="
-                    feedDurationMinutes === minutes
-                      ? 'border-brand bg-brand/10 text-brand-text'
-                      : 'border-border text-text-muted'
-                  "
-                  :aria-pressed="feedDurationMinutes === minutes"
-                  @click="onSelectFeedDuration(minutes)"
-                >
-                  {{ feedDurationLabel(minutes) }}
-                </button>
-              </div>
+              <ChipRadioGroup
+                v-model="feedDurationMinutes"
+                :options="feedDurationOptions"
+                :aria-label="t('dashboard.feedForm.durationLabel')"
+                layout="grid grid-cols-4 items-center gap-1.5"
+                chip="px-1"
+              />
             </div>
             <div v-if="feedType === 'biberon'">
               <label for="feed-amount" class="field-label">{{
                 t('dashboard.feedForm.amount')
               }}</label>
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border text-lg font-bold text-brand-text transition-transform active:scale-90 active:bg-brand/10"
-                  :aria-label="t('dashboard.feedForm.amountDecrease')"
-                  @pointerdown="startFeedAmountRepeat(-10)"
-                  @pointerup="stopFeedAmountRepeat"
-                  @pointercancel="stopFeedAmountRepeat"
-                  @pointerleave="stopFeedAmountRepeat"
-                >
-                  −
-                </button>
-                <input
-                  id="feed-amount"
-                  v-model="feedAmountMl"
-                  type="number"
-                  min="1"
-                  required
-                  class="field-input text-center"
-                />
-                <button
-                  type="button"
-                  class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border text-lg font-bold text-brand-text transition-transform active:scale-90 active:bg-brand/10"
-                  :aria-label="t('dashboard.feedForm.amountIncrease')"
-                  @pointerdown="startFeedAmountRepeat(10)"
-                  @pointerup="stopFeedAmountRepeat"
-                  @pointercancel="stopFeedAmountRepeat"
-                  @pointerleave="stopFeedAmountRepeat"
-                >
-                  +
-                </button>
-              </div>
+              <StepperField
+                id="feed-amount"
+                v-model="feedAmountMl"
+                :step="10"
+                :min="1"
+                :max="2000"
+                :fallback="0"
+                :decrease-label="t('dashboard.feedForm.amountDecrease')"
+                :increase-label="t('dashboard.feedForm.amountIncrease')"
+              />
             </div>
             <div>
               <span class="field-label">{{ t('dashboard.feedForm.when') }}</span>
@@ -2856,6 +2818,7 @@ const sleepPredictionDue = computed(() => {
                 :ariaLabel="t('dashboard.feedForm.when')"
               />
             </div>
+            <NotesField id="feed-notes" :key="sheetOpenings" v-model="entryNotes" />
             <div class="mt-1 flex gap-3">
               <button type="button" class="btn-ghost flex-1" @click="cancelSheet">
                 {{ t('common.cancel') }}
@@ -2924,6 +2887,7 @@ const sleepPredictionDue = computed(() => {
                 :ariaLabel="t('dashboard.sleepForm.end')"
               />
             </div>
+            <NotesField id="sleep-notes" :key="sheetOpenings" v-model="entryNotes" />
             <div class="mt-1 flex gap-3">
               <button type="button" class="btn-ghost flex-1" @click="cancelSheet">
                 {{ t('common.cancel') }}
@@ -2954,80 +2918,26 @@ const sleepPredictionDue = computed(() => {
               <label for="temperature-celsius" class="field-label">{{
                 t('dashboard.temperatureForm.value')
               }}</label>
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border text-lg font-bold text-brand-text transition-transform active:scale-90 active:bg-brand/10"
-                  :aria-label="t('dashboard.temperatureForm.decrease')"
-                  @click="adjustTemperature(-0.1)"
-                >
-                  −
-                </button>
-                <div class="relative flex-1">
-                  <input
-                    id="temperature-celsius"
-                    v-model="temperatureCelsius"
-                    type="number"
-                    inputmode="decimal"
-                    min="34"
-                    max="43"
-                    step="0.1"
-                    required
-                    class="field-input pr-10 text-center"
-                  />
-                  <span
-                    class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-text-muted"
-                    >°C</span
-                  >
-                </div>
-                <button
-                  type="button"
-                  class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border text-lg font-bold text-brand-text transition-transform active:scale-90 active:bg-brand/10"
-                  :aria-label="t('dashboard.temperatureForm.increase')"
-                  @click="adjustTemperature(0.1)"
-                >
-                  +
-                </button>
-              </div>
+              <StepperField
+                id="temperature-celsius"
+                v-model="temperatureCelsius"
+                :step="0.1"
+                :min="34"
+                :max="43"
+                :decimals="1"
+                :fallback="37"
+                suffix="°C"
+                :decrease-label="t('dashboard.temperatureForm.decrease')"
+                :increase-label="t('dashboard.temperatureForm.increase')"
+              />
             </div>
             <div>
               <span class="field-label">{{ t('dashboard.temperatureForm.methodLabel') }}</span>
-              <div
-                class="flex flex-wrap items-center gap-2"
-                role="radiogroup"
+              <ChipRadioGroup
+                v-model="temperatureMethod"
+                :options="temperatureMethodOptions"
                 :aria-label="t('dashboard.temperatureForm.methodLabel')"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  class="rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition-colors"
-                  :class="
-                    temperatureMethod === ''
-                      ? 'border-brand bg-brand/10 text-brand-text'
-                      : 'border-border text-text-muted'
-                  "
-                  :aria-checked="temperatureMethod === ''"
-                  @click="onSelectTemperatureMethod('')"
-                >
-                  {{ t('dashboard.temperatureForm.methodUnspecified') }}
-                </button>
-                <button
-                  v-for="method in TEMPERATURE_METHODS"
-                  :key="method"
-                  type="button"
-                  role="radio"
-                  class="rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition-colors"
-                  :class="
-                    temperatureMethod === method
-                      ? 'border-brand bg-brand/10 text-brand-text'
-                      : 'border-border text-text-muted'
-                  "
-                  :aria-checked="temperatureMethod === method"
-                  @click="onSelectTemperatureMethod(method)"
-                >
-                  {{ temperatureMethodLabels[method] }}
-                </button>
-              </div>
+              />
             </div>
             <div>
               <span class="field-label">{{ t('dashboard.temperatureForm.when') }}</span>
@@ -3038,6 +2948,7 @@ const sleepPredictionDue = computed(() => {
                 :ariaLabel="t('dashboard.temperatureForm.when')"
               />
             </div>
+            <NotesField id="temperature-notes" :key="sheetOpenings" v-model="entryNotes" />
             <div class="mt-1 flex gap-3">
               <button type="button" class="btn-ghost flex-1" @click="cancelSheet">
                 {{ t('common.cancel') }}
@@ -3203,42 +3114,11 @@ const sleepPredictionDue = computed(() => {
             </div>
             <div>
               <span class="field-label">{{ t('dashboard.diaperForm.sizeLabel') }}</span>
-              <div
-                class="flex flex-wrap items-center gap-2"
-                role="radiogroup"
+              <ChipRadioGroup
+                v-model="diaperSize"
+                :options="diaperSizeOptions"
                 :aria-label="t('dashboard.diaperForm.sizeLabel')"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  class="rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition-colors"
-                  :class="
-                    diaperSize === ''
-                      ? 'border-brand bg-brand/10 text-brand-text'
-                      : 'border-border text-text-muted'
-                  "
-                  :aria-checked="diaperSize === ''"
-                  @click="onSelectDiaperSize('')"
-                >
-                  {{ t('dashboard.diaperForm.sizeUnspecified') }}
-                </button>
-                <button
-                  v-for="size in DIAPER_SIZES"
-                  :key="size"
-                  type="button"
-                  role="radio"
-                  class="rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition-colors"
-                  :class="
-                    diaperSize === size
-                      ? 'border-brand bg-brand/10 text-brand-text'
-                      : 'border-border text-text-muted'
-                  "
-                  :aria-checked="diaperSize === size"
-                  @click="onSelectDiaperSize(size)"
-                >
-                  {{ size }}
-                </button>
-              </div>
+              />
             </div>
             <div>
               <span class="field-label">{{ t('dashboard.diaperForm.when') }}</span>
@@ -3249,6 +3129,7 @@ const sleepPredictionDue = computed(() => {
                 :ariaLabel="t('dashboard.diaperForm.when')"
               />
             </div>
+            <NotesField id="diaper-notes" :key="sheetOpenings" v-model="entryNotes" />
             <div class="mt-1 flex gap-3">
               <button type="button" class="btn-ghost flex-1" @click="cancelSheet">
                 {{ t('common.cancel') }}
@@ -3282,6 +3163,7 @@ const sleepPredictionDue = computed(() => {
                 v-model="growthMeasuredAt"
                 type="date"
                 :min="minDate"
+                :max="today"
                 required
                 class="field-input"
               />
@@ -3294,8 +3176,10 @@ const sleepPredictionDue = computed(() => {
                 id="growth-weight"
                 v-model="growthWeightKg"
                 type="number"
+                inputmode="decimal"
                 min="0.1"
-                step="0.01"
+                max="30"
+                step="0.001"
                 class="field-input"
               />
             </div>
@@ -3307,7 +3191,9 @@ const sleepPredictionDue = computed(() => {
                 id="growth-height"
                 v-model="growthHeightCm"
                 type="number"
+                inputmode="decimal"
                 min="1"
+                max="150"
                 step="0.1"
                 class="field-input"
               />
@@ -3320,11 +3206,14 @@ const sleepPredictionDue = computed(() => {
                 id="growth-head"
                 v-model="growthHeadCircumferenceCm"
                 type="number"
+                inputmode="decimal"
                 min="1"
+                max="80"
                 step="0.1"
                 class="field-input"
               />
             </div>
+            <NotesField id="growth-notes" :key="sheetOpenings" v-model="entryNotes" />
             <p v-if="growthError" role="alert" class="text-sm font-medium text-danger">
               {{ growthError }}
             </p>
@@ -3363,13 +3252,18 @@ const sleepPredictionDue = computed(() => {
                 v-model="milestoneAchievedAt"
                 type="date"
                 :min="minDate"
+                :max="today"
                 required
                 class="field-input"
               />
             </div>
             <div>
               <span class="field-label">{{ t('dashboard.milestoneForm.category') }}</span>
-              <div class="flex flex-wrap gap-2">
+              <div
+                class="flex flex-wrap gap-2"
+                role="group"
+                :aria-label="t('dashboard.milestoneForm.category')"
+              >
                 <button
                   v-for="category in milestoneCategories"
                   :key="category"
@@ -3380,9 +3274,10 @@ const sleepPredictionDue = computed(() => {
                       ? 'border-milestone bg-milestone/15 text-milestone'
                       : 'border-border text-text-muted'
                   "
+                  :aria-pressed="milestoneCategory === category"
                   @click="selectMilestoneCategory(category)"
                 >
-                  <span>{{ milestoneCategoryEmoji[category] }}</span>
+                  <span aria-hidden="true">{{ milestoneCategoryEmoji[category] }}</span>
                   <span>{{ t(`dashboard.milestoneForm.categories.${category}`) }}</span>
                 </button>
               </div>
@@ -3395,6 +3290,7 @@ const sleepPredictionDue = computed(() => {
                 id="milestone-title"
                 v-model="milestoneTitle"
                 type="text"
+                maxlength="255"
                 required
                 class="field-input"
               />
@@ -3474,14 +3370,44 @@ const sleepPredictionDue = computed(() => {
           </h3>
           <form class="flex flex-col gap-4" @submit.prevent="onSaveBabySettings">
             <div>
+              <label for="baby-name" class="field-label">{{
+                t('dashboard.babySettings.name')
+              }}</label>
+              <input
+                id="baby-name"
+                v-model="babyName"
+                type="text"
+                maxlength="255"
+                autocomplete="off"
+                class="field-input"
+              />
+            </div>
+            <div>
               <span class="field-label">{{ t('dashboard.babySettings.sexLabel') }}</span>
-              <SegmentedControl v-model="babySex" :options="babySexOptions" />
+              <SegmentedControl
+                v-model="babySex"
+                :options="babySexOptions"
+                :aria-label="t('dashboard.babySettings.sexLabel')"
+              />
             </div>
             <div>
               <label for="baby-birth-date" class="field-label">{{
                 t('dashboard.babySettings.birthDate')
               }}</label>
-              <input id="baby-birth-date" v-model="babyBirthDate" type="date" class="field-input" />
+              <input
+                id="baby-birth-date"
+                v-model="babyBirthDate"
+                type="date"
+                :max="today"
+                class="field-input"
+              />
+            </div>
+            <!-- La fecha prevista solo cuenta mientras no haya nacido. -->
+            <div v-if="!babyBirthDate">
+              <label for="baby-due-date" class="field-label">{{
+                t('dashboard.babySettings.dueDate')
+              }}</label>
+              <input id="baby-due-date" v-model="babyDueDate" type="date" class="field-input" />
             </div>
 
             <div class="border-t border-border pt-4">

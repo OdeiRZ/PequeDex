@@ -182,7 +182,6 @@ export default {
     waking: 'The server is waking up (it can take up to half a minute). You can still log.',
     pending: '{count} log waiting to be sent. | {count} logs waiting to be sent.',
     pendingBadge: 'Pending',
-    pendingNoEdit: 'Not sent yet. You can edit it once you are back online.',
     needsConnection: 'Offline. Saving this needs a connection.',
     sent: 'Sent {count} log saved offline. | Sent {count} logs saved offline.',
     rejected:
@@ -442,10 +441,29 @@ export default {
       sexBoy: '💙 Boy',
       sexGirl: '🌸 Girl',
     },
-    inviteCodeLabel: 'Invite code for the other caregiver:',
-    regenerateInviteCode: 'Generate new code',
-    toastInviteRegenerated: 'Code regenerated.',
-    inviteCodeError: 'Could not generate a new code.',
+    invite: {
+      label: 'Invite code for the other caregiver:',
+      copy: 'Copy',
+      copied: 'Code copied.',
+      copyError: 'Could not copy. Press and hold the code to copy it yourself.',
+      share: 'Share',
+      shareText: "Join {name}'s diary on PequeDex with the code {code}.",
+      shareTextUnnamed: "Join our baby's diary on PequeDex with the code {code}.",
+      regenerate: 'Get a new one',
+      regenerateConfirm:
+        'The current code will stop working for anyone who has not used it yet. People already caring for the baby are not affected.',
+      regenerateYes: 'Generate a new code',
+      regenerated: 'New code generated.',
+      regenerateError: 'Could not generate a new code.',
+    },
+    undo: {
+      action: 'Undo',
+      done: 'Restored.',
+    },
+    notes: {
+      add: '+ Add a note',
+      label: 'Note (optional)',
+    },
     saveError: 'Could not save. Check your connection and try again.',
     toastRemoved: {
       feed: 'Feed deleted.',
@@ -464,10 +482,13 @@ export default {
       temperature: 'Could not delete the temperature.',
     },
     babySwitcher: {
+      label: 'Baby you are viewing',
       unnamed: 'Unnamed baby',
     },
-    babySettingsButton: 'Sex / date of birth',
+    babySettingsButton: 'Baby settings',
     babySettings: {
+      name: 'Name (optional)',
+      dueDate: 'Due date (optional)',
       sexLabel: 'Sex (optional, only used for the growth percentile)',
       sexUnknown: "I'd rather not say",
       sexBoy: 'Boy',
@@ -550,6 +571,11 @@ export default {
       breast: 'Breast',
       solid: 'Solid',
       side: 'Side',
+      lastSide: {
+        izquierdo: 'The last breastfeed was on the left.',
+        derecho: 'The last breastfeed was on the right.',
+        ambos: 'The last breastfeed was on both sides.',
+      },
       left: 'Left',
       right: 'Right',
       both: 'Both',
@@ -733,6 +759,8 @@ export default {
       headCircumferenceShort: 'head circumference',
       noPercentile: 'no percentile',
       percentile: 'percentile {value}',
+      showAll: 'Show all ({count})',
+      showLess: 'Show only the latest',
     },
     milestones: {
       title: 'Milestones',

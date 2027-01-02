@@ -254,3 +254,30 @@ it('rejects an unknown region', function () {
     $this->putJson("/api/babies/{$baby->id}/vaccinations/settings", ['vaccinations_enabled' => true, 'region' => 'atlantida'])
         ->assertUnprocessable()->assertJsonValidationErrors('region');
 });
+
+it('rejects dates with a mistyped year, in the app language, but allows planning ahead', function () {
+    $user = User::factory()->create();
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
+    $this->actingAs($user, 'sanctum');
+    $wrong = ['0207-05-10', now()->addYears(40)->toDateString()];
+
+    foreach ($wrong as $date) {
+        $this->postJson("/api/babies/{$baby->id}/vaccinations", ['name' => 'Gripe', 'due_date' => $date])
+            ->assertJsonValidationErrors('due_date');
+        $this->postJson("/api/babies/{$baby->id}/checkups", ['scheduled_at' => $date])
+            ->assertJsonValidationErrors('scheduled_at');
+        $this->putJson("/api/babies/{$baby->id}/vitamin-d-schedule", [
+            'enabled' => true, 'start_date' => '2026-09-01', 'end_date' => $date,
+        ])->assertJsonValidationErrors('end_date');
+    }
+    $this->postJson("/api/babies/{$baby->id}/checkups", ['scheduled_at' => $wrong[1]])
+        ->assertJsonPath('errors.scheduled_at.0', 'Revisa la fecha: no parece correcta.');
+
+    $this->postJson("/api/babies/{$baby->id}/vaccinations", [
+        'name' => 'Papiloma', 'due_date' => now()->addYears(12)->toDateString(),
+    ])->assertCreated();
+    $this->postJson("/api/babies/{$baby->id}/checkups", [
+        'scheduled_at' => now()->addMonths(3)->toDateTimeString(),
+    ])->assertCreated();
+});

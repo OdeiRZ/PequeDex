@@ -21,7 +21,7 @@ class SaveCheckupRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'scheduled_at' => ['required', 'date'],
+            'scheduled_at' => ['required', ...$this->plannedDateRules()],
             'reason' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
@@ -32,6 +32,9 @@ class SaveCheckupRequest extends FormRequest
      */
     public function messages(): array
     {
-        return $this->dateFieldMessages('scheduled_at', 'la fecha de la revisión');
+        return [
+            ...$this->dateFieldMessages('scheduled_at', 'la fecha de la revisión'),
+            ...$this->outOfRangeMessages('scheduled_at'),
+        ];
     }
 }

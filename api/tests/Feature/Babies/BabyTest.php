@@ -322,3 +322,16 @@ it('rejects impossible birth and due dates', function (string $field, string $da
     ['birth_date', '1800-01-01'],
     ['due_date', '9999-12-31'],
 ]);
+
+it('does not accept that the waters will break in the future', function () {
+    $user = User::factory()->create();
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
+    $this->actingAs($user, 'sanctum');
+
+    $this->putJson("/api/babies/{$baby->id}", ['water_broke_at' => now()->addHour()->toIso8601String()])
+        ->assertJsonPath('errors.water_broke_at.0', 'La hora no puede ser posterior al momento actual.');
+    $this->putJson("/api/babies/{$baby->id}", ['water_broke_at' => now()->subHour()->toIso8601String()])
+        ->assertOk();
+    $this->putJson("/api/babies/{$baby->id}", ['water_broke_at' => null])->assertOk();
+});

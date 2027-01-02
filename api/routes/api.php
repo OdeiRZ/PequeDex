@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\ProfileController;
+use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\Babies\BabyController;
 use App\Http\Controllers\Babies\BootstrapController;
 use App\Http\Controllers\Babies\TimelineController;
@@ -32,7 +33,7 @@ use Illuminate\Support\Facades\Route;
 // bigint) no existe, y tiene que ser un 404 y no un error de PostgreSQL (500).
 Route::patterns(array_fill_keys([
     'baby', 'feed', 'sleep', 'contraction', 'diaperChange', 'vaccination', 'checkup',
-    'temperature', 'growthMeasurement', 'milestone',
+    'temperature', 'growthMeasurement', 'milestone', 'session',
 ], '[0-9]{1,18}'));
 
 // Cada `throttle:N,1` lleva un nombre propio (tercer parámetro). Sin él la clave es solo
@@ -74,6 +75,10 @@ Route::middleware(['auth:sanctum', 'throttle:api', EnsureEmailIsVerifiedWhenRequ
     Route::put('/user/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1,password');
     // Borrado de cuenta (pide la contraseña) y exportación de todos los datos.
     Route::delete('/user', [ProfileController::class, 'destroy'])->middleware('throttle:6,1,account-delete');
+    // Dispositivos con la sesión abierta.
+    Route::get('/user/sessions', [SessionController::class, 'index']);
+    Route::delete('/user/sessions', [SessionController::class, 'destroyOthers']);
+    Route::delete('/user/sessions/{session}', [SessionController::class, 'destroy']);
     Route::get('/user/export', [AccountExportController::class, 'show'])->middleware('throttle:exports');
     Route::post('/user/avatar', [ProfileController::class, 'updateAvatar'])->middleware('throttle:6,1,avatar');
     Route::delete('/user/avatar', [ProfileController::class, 'deleteAvatar']);

@@ -41,6 +41,9 @@ class RegisterRequest extends FormRequest
             // exists:babies,invite_code que ya usa JoinBabyRequest, para
             // que un código erróneo falle aquí igual que fallaría allí.
             'invite_code' => ['nullable', 'string', 'exists:babies,invite_code'],
+            // Cómo se llama el dispositivo en la lista de sesiones abiertas. Opcional: las
+            // versiones de la app ya guardadas en un móvil no lo mandan.
+            'device_name' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

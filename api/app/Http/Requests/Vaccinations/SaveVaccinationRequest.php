@@ -24,7 +24,7 @@ class SaveVaccinationRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'due_date' => ['nullable', 'date'],
+            'due_date' => ['nullable', ...$this->plannedDateRules()],
             'given_at' => ['nullable', 'date', 'before_or_equal:tomorrow', ...$this->notBeforeBirthRule()],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
@@ -37,6 +37,7 @@ class SaveVaccinationRequest extends FormRequest
     {
         return [
             ...$this->dateFieldMessages('given_at', 'la fecha en que se puso'),
+            ...$this->outOfRangeMessages('due_date'),
             'name.required' => __('Indica el nombre de la vacuna.'),
         ];
     }

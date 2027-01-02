@@ -3,11 +3,14 @@
 namespace App\Http\Requests\Babies;
 
 use App\Enums\BabySex;
+use App\Http\Requests\Concerns\HasDateFieldMessages;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreBabyRequest extends FormRequest
 {
+    use HasDateFieldMessages;
+
     public function authorize(): bool
     {
         return true;
@@ -28,5 +31,13 @@ class StoreBabyRequest extends FormRequest
             // until it's set (see WhoGrowthStandards).
             'sex' => ['nullable', Rule::enum(BabySex::class)],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return $this->outOfRangeMessages('due_date', 'birth_date');
     }
 }

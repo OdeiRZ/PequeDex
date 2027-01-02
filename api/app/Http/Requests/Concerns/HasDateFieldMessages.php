@@ -34,4 +34,27 @@ trait HasDateFieldMessages
             "{$field}.after_or_equal" => __(':Label no puede ser anterior al nacimiento del bebé.', $replace),
         ];
     }
+
+    /**
+     * Una fecha que puede ser futura (una cita, una vacuna prevista), pero no cualquiera:
+     * un año mal tecleado (20027, 0207) se guardaba y descolocaba listas y avisos.
+     *
+     * @return list<string>
+     */
+    protected function plannedDateRules(): array
+    {
+        return ['date', 'after:1900-01-01', 'before_or_equal:+30 years'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function outOfRangeMessages(string ...$fields): array
+    {
+        $message = __('Revisa la fecha: no parece correcta.');
+
+        return collect($fields)
+            ->flatMap(fn (string $field) => ["{$field}.after" => $message, "{$field}.before_or_equal" => $message])
+            ->all();
+    }
 }

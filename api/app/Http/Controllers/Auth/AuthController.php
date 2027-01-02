@@ -42,7 +42,7 @@ class AuthController extends Controller
                 Baby::where('invite_code', $inviteCode)->firstOrFail()->users()->attach($user);
             }
 
-            return [$user, $user->createToken('PequeDex')->plainTextToken];
+            return [$user, $this->openSession($user, $request->validated('device_name'))];
         });
 
         // Solo si la verificación está encendida (config/auth.php): apagada, el
@@ -77,13 +77,18 @@ class AuthController extends Controller
             ]);
         }
 
-        $token = $user->createToken('PequeDex')->plainTextToken;
+        $token = $this->openSession($user, $request->validated('device_name'));
         $this->pruneExpiredTokens($user);
 
         return response()->json([
             'user' => $user,
             'token' => $token,
         ]);
+    }
+
+    private function openSession(User $user, ?string $deviceName): string
+    {
+        return $user->createToken($deviceName ?? SessionController::UNNAMED)->plainTextToken;
     }
 
     /**

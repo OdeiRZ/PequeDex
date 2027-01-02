@@ -3,11 +3,13 @@
 namespace App\Http\Requests\VitaminD;
 
 use App\Http\Requests\Concerns\AuthorizesBabyAccess;
+use App\Http\Requests\Concerns\HasDateFieldMessages;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpsertVitaminDScheduleRequest extends FormRequest
 {
     use AuthorizesBabyAccess;
+    use HasDateFieldMessages;
 
     /**
      * No before_or_equal:today / after_or_equal:today restrictions on
@@ -21,8 +23,8 @@ class UpsertVitaminDScheduleRequest extends FormRequest
     {
         return [
             'enabled' => ['required', 'boolean'],
-            'start_date' => ['required', 'date'],
-            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'start_date' => ['required', ...$this->plannedDateRules()],
+            'end_date' => ['required', ...$this->plannedDateRules(), 'after_or_equal:start_date'],
         ];
     }
 
@@ -32,6 +34,7 @@ class UpsertVitaminDScheduleRequest extends FormRequest
     public function messages(): array
     {
         return [
+            ...$this->outOfRangeMessages('start_date', 'end_date'),
             'start_date.required' => __('Indica la fecha de inicio.'),
             'start_date.date' => __('La fecha de inicio no es una fecha válida.'),
             'end_date.required' => __('Indica la fecha de fin.'),

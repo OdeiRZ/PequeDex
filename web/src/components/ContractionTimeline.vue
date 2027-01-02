@@ -28,11 +28,14 @@ defineEmits<{ edit: [id: number] }>()
 
 const { t } = useI18n()
 
+const INTENSITY_KEYS = ['leve', 'moderada', 'intensa'] as const
+
 interface Row {
   contraction: Contraction
   number: number
   timeLabel: string
   durationLabel: string
+  buttonLabel: string
   isRunning: boolean
   intervalLabel: string | null
   intervalAriaLabel: string | null
@@ -62,7 +65,13 @@ const rows = computed<Row[]>(() => {
   return props.contractions.map((contraction, index) => {
     const startedAt = new Date(contraction.started_at)
     const endedAt = contraction.ended_at ? new Date(contraction.ended_at) : null
-    const durationSeconds = ((endedAt ?? props.now).getTime() - startedAt.getTime()) / 1000
+    const timeLabel = startedAt.toLocaleTimeString(props.dateLocale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    const durationLabel = formatDuration(
+      ((endedAt ?? props.now).getTime() - startedAt.getTime()) / 1000,
+    )
 
     // The next array entry is the *older* neighbor (list is newest-first).
     const olderNeighbor = props.contractions[index + 1]
@@ -87,11 +96,17 @@ const rows = computed<Row[]>(() => {
     return {
       contraction,
       number: total - index,
-      timeLabel: startedAt.toLocaleTimeString(props.dateLocale, {
-        hour: '2-digit',
-        minute: '2-digit',
+      timeLabel,
+      durationLabel,
+      // La intensidad se ve en los rayos: para quien no los ve, va en el nombre del botón.
+      buttonLabel: t('contractions.rowLabel', {
+        number: total - index,
+        time: timeLabel,
+        duration: durationLabel,
+        intensity: t(
+          `contractions.intensity.${INTENSITY_KEYS[contraction.intensity]}`,
+        ).toLowerCase(),
       }),
-      durationLabel: formatDuration(durationSeconds),
       isRunning: endedAt === null,
       intervalLabel,
       intervalAriaLabel,
@@ -144,15 +159,18 @@ const rows = computed<Row[]>(() => {
           <span v-if="index < rows.length - 1" class="w-2 flex-1 rounded-full bg-border"></span>
         </div>
 
-        <div class="min-w-0 flex-1 pb-2">
+        <!-- Con poco sitio (móvil estrecho o letra grande) se van los tres puntos y, si aún
+             no cabe, los rayos bajan a otra línea. -->
+        <div class="@container min-w-0 flex-1 pb-2">
           <button
             type="button"
-            class="flex h-14 w-full items-center gap-3 rounded-full border-2 px-4 text-left transition-colors"
+            class="flex min-h-14 w-full flex-wrap items-center gap-x-3 rounded-[1.75rem] border-2 px-4 py-1 text-left transition-colors"
             :class="
               row.isRunning
                 ? 'border-brand bg-transparent'
                 : 'border-transparent bg-surface-sunken hover:bg-surface active:bg-surface'
             "
+            :aria-label="row.buttonLabel"
             @click="$emit('edit', row.contraction.id)"
           >
             <span
@@ -162,7 +180,7 @@ const rows = computed<Row[]>(() => {
               {{ row.durationLabel }}
             </span>
 
-            <span class="ml-auto flex shrink-0 items-center gap-2">
+            <span class="ml-auto flex shrink-0 items-center gap-2" aria-hidden="true">
               <span class="flex gap-1">
                 <svg
                   v-for="bolt in 3"
@@ -182,7 +200,11 @@ const rows = computed<Row[]>(() => {
                 </svg>
               </span>
 
-              <svg viewBox="0 0 24 24" fill="currentColor" class="h-6 w-6 text-text-muted">
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                class="h-6 w-6 text-text-muted @max-[11rem]:hidden"
+              >
                 <circle cx="12" cy="5" r="2" />
                 <circle cx="12" cy="12" r="2" />
                 <circle cx="12" cy="19" r="2" />

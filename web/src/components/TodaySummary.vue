@@ -234,10 +234,11 @@ onUnmounted(() => {
       <!-- Arriba la cifra en grande con el icono en su círculo pegado a ella;
            debajo, a todo el ancho de la tarjeta, la etiqueta y el "hace…". Con
            la cifra dentro de un círculo que crecía ("10,7 h"), el texto se
-           quedaba sin sitio y se partía palabra a palabra. -->
-      <div class="flex min-w-0 items-center gap-2">
+           quedaba sin sitio y se partía palabra a palabra. Si no caben los dos ("14,5 h" en
+           un móvil de 360 px), el icono salta a la línea oculta: la cifra nunca se corta. -->
+      <div class="flex h-7 flex-wrap items-center gap-x-2 overflow-hidden">
         <span
-          class="min-w-0 truncate font-display text-lg leading-none font-bold tabular-nums"
+          class="max-w-full truncate font-display text-lg leading-7 font-bold tabular-nums"
           data-testid="summary-value"
         >
           {{ displayValue[stat.category] ?? stat.value }}

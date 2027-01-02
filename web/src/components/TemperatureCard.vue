@@ -81,7 +81,7 @@ const thresholdY = computed(() => yFor(FEVER_THRESHOLD_CELSIUS))
 <template>
   <section class="card flex flex-col gap-2 p-4">
     <div class="flex items-center justify-between gap-2">
-      <h2 class="flex items-center gap-2 font-display text-sm font-bold">
+      <h2 class="flex min-w-0 flex-wrap items-center gap-x-2 font-display text-sm font-bold">
         <span class="grid h-7 w-7 place-items-center rounded-lg bg-temperature/15 text-temperature">
           <CategoryIcon category="temperature" class="h-4 w-4" />
         </span>
@@ -93,7 +93,7 @@ const thresholdY = computed(() => yFor(FEVER_THRESHOLD_CELSIUS))
       <button
         v-press
         type="button"
-        class="rounded-full bg-temperature/15 px-3 py-1.5 text-xs font-bold text-temperature-ink"
+        class="shrink-0 rounded-full bg-temperature/15 px-3 py-1.5 text-xs font-bold text-temperature-ink"
         @click="emit('add')"
       >
         {{ t('dashboard.temperatureCard.add') }}

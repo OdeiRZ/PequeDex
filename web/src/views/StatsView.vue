@@ -1100,7 +1100,9 @@ async function onExportPdf(mode: StatsExportMode) {
           </div>
           <div v-if="vaccinationStats.upcomingList[0]" class="rounded-xl bg-surface-sunken p-3">
             <div class="text-xs text-text-muted">{{ t('stats.vaccinations.nextLabel') }}</div>
-            <div class="text-sm font-bold">{{ vaccinationStats.upcomingList[0].name }}</div>
+            <div class="text-sm font-bold break-words">
+              {{ vaccinationStats.upcomingList[0].name }}
+            </div>
             <div
               v-if="vaccinationStats.upcomingList[0].date"
               class="text-[0.68rem] tabular-nums text-text-muted"

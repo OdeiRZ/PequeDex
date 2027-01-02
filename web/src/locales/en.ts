@@ -114,6 +114,7 @@ export default {
     listNotLoaded:
       'Your saved contractions could not be loaded. You can keep timing: new ones are stored on your phone and sent once you are back online.',
     interval: 'Interval: {interval}',
+    rowLabel: 'Contraction {number}, at {time}: {duration}, {intensity}',
     longGap: '> {min} min',
     export: 'Export PDF',
     exportError: 'Could not export the PDF.',
@@ -550,7 +551,7 @@ export default {
       feed: '+ Feed',
       sleep: '+ Sleep',
       diaper: '+ Diaper',
-      growth: '+ Measurement',
+      growth: '+ Growth',
       milestone: '+ Milestone',
       temperature: '+ Temperature',
       temperatureShort: '+ Temp.',

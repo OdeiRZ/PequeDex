@@ -73,7 +73,10 @@ describe('ContractionsView', () => {
     vi.mocked(apiClient.post).mockResolvedValue({ data: { data: { ...saved, id: 8 } } })
     const view = await mountView()
 
-    const row = view.findAll('button').find((b) => b.classes().includes('h-14'))!
+    // El nombre de la fila dice también la intensidad, que a la vista son los rayos.
+    const row = view
+      .findAll('button')
+      .find((b) => /^Contracción 1, .+: 01:00, intensa$/.test(b.attributes('aria-label') ?? ''))!
     await row.trigger('click')
     await view
       .findAll('button')

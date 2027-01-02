@@ -115,6 +115,7 @@ export default {
     listNotLoaded:
       'No se han podido cargar las contracciones ya guardadas. Puedes seguir cronometrando: lo nuevo se guarda en el móvil y se envía al volver la conexión.',
     interval: 'Intervalo: {interval}',
+    rowLabel: 'Contracción {number}, a las {time}: {duration}, {intensity}',
     longGap: '> {min} min',
     export: 'Exportar PDF',
     exportError: 'No se ha podido exportar el PDF.',

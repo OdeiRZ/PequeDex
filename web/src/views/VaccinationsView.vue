@@ -73,11 +73,11 @@ function formatDateTime(at: string): string {
 }
 
 const STATUS_CLASSES: Record<VaccinationStatus, string> = {
-  given: 'bg-growth/15 text-growth-ink',
-  optional: 'bg-surface-sunken text-text-muted',
-  overdue: 'bg-danger/15 text-danger-ink',
-  upcoming: 'bg-warning/15 text-warning-ink',
-  pending: 'bg-surface-sunken text-text-muted',
+  given: 'px-2 bg-growth/15 text-growth-ink',
+  optional: 'text-text-muted',
+  overdue: 'px-2 bg-danger/15 text-danger-ink',
+  upcoming: 'px-2 bg-warning/15 text-warning-ink',
+  pending: 'text-text-muted',
 }
 
 function statusLabel(vaccination: Vaccination): string {
@@ -315,17 +315,22 @@ async function onDeleteCheckup() {
                 <path d="M5 13l4 4L19 7" />
               </svg>
             </span>
-            <div class="min-w-0 flex-1">
-              <div class="text-sm font-semibold">{{ vaccination.name }}</div>
-              <div v-if="vaccination.notes" class="truncate text-xs text-text-muted">
-                {{ vaccination.notes }}
-              </div>
-            </div>
+            <!-- Si no caben los dos, el estado baja de línea en vez de pisar el nombre. -->
             <span
-              class="shrink-0 rounded-full px-2 py-1 text-[0.68rem] font-semibold tabular-nums"
-              :class="STATUS_CLASSES[vaccinationStatus(vaccination)]"
+              class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1"
             >
-              {{ statusLabel(vaccination) }}
+              <span class="min-w-0 flex-[1_1_6rem]">
+                <span class="block text-sm font-semibold">{{ vaccination.name }}</span>
+                <span v-if="vaccination.notes" class="block truncate text-xs text-text-muted">
+                  {{ vaccination.notes }}
+                </span>
+              </span>
+              <span
+                class="shrink-0 rounded-full py-1 text-[0.68rem] font-semibold tabular-nums"
+                :class="STATUS_CLASSES[vaccinationStatus(vaccination)]"
+              >
+                {{ statusLabel(vaccination) }}
+              </span>
             </span>
           </button>
         </div>
@@ -350,17 +355,17 @@ async function onDeleteCheckup() {
             v-for="checkup in group.items"
             :key="checkup.id"
             type="button"
-            class="card-interactive flex items-center gap-3 rounded-xl bg-surface-sunken p-3 text-left"
+            class="card-interactive flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-surface-sunken p-3 text-left"
             @click="openCheckup(checkup)"
           >
-            <div class="min-w-0 flex-1">
-              <div class="text-sm font-semibold">
+            <span class="min-w-0 flex-[1_1_7rem]">
+              <span class="block text-sm font-semibold">
                 {{ checkup.reason || t('vaccinations.checkups.defaultReason') }}
-              </div>
-              <div v-if="checkup.notes" class="truncate text-xs text-text-muted">
+              </span>
+              <span v-if="checkup.notes" class="block truncate text-xs text-text-muted">
                 {{ checkup.notes }}
-              </div>
-            </div>
+              </span>
+            </span>
             <span class="shrink-0 text-xs font-semibold tabular-nums text-text-muted">
               {{ formatDateTime(checkup.scheduled_at) }}
             </span>

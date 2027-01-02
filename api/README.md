@@ -33,10 +33,15 @@ vendor/bin/phpstan analyse   # análisis estático (Larastan, nivel 5)
 ## Estructura relevante
 
 - `app/Http/Controllers/Auth/AuthController.php` — registro, login y
-  logout. Cada sesión es un Sanctum Personal Access Token con nombre fijo
-  (`'PequeDex'`), no un campo `device_name` enviado por el cliente — no
-  hay ninguna pantalla que muestre "sesiones activas por dispositivo" que
-  lo necesite.
+  logout. Cada sesión es un Sanctum Personal Access Token que lleva por
+  nombre el dispositivo (`device_name`, opcional: el cliente manda algo
+  como "Chrome · Android"); sin él se llama `'PequeDex'`, como todas las
+  anteriores a enero de 2027.
+- `app/Http/Controllers/Auth/SessionController.php` — las sesiones
+  abiertas: `GET /user/sessions` (dispositivo, último uso y cuál es la
+  actual), `DELETE /user/sessions/{id}` cierra una y `DELETE
+  /user/sessions` todas las demás. La de otra persona contesta 404, igual
+  que una que no existe.
 - `bootstrap/app.php` / `app/Providers/AppServiceProvider.php` — la API no
   tiene ninguna ruta `web` con nombre `login` (es una API pura), así que el
   manejo por defecto de Laravel para una petición no autenticada sin
@@ -47,6 +52,14 @@ vendor/bin/phpstan analyse   # análisis estático (Larastan, nivel 5)
   `withExceptions()`.
 - `lang/es` / `lang/en` — mensajes de validación y autenticación en
   español (idioma por defecto, `APP_LOCALE=es`) con inglés como fallback.
+  `validation.attributes` da nombre a todos los campos: sin él, el aviso
+  decía "El campo birth date…".
+- `app/Http/Requests/Concerns/HasDateFieldMessages.php` — reglas y mensajes
+  comunes de las fechas. `plannedDateRules()` (vacunas, revisiones y pauta
+  de vitamina D) admite de 1900 a 30 años vista: PHP entendía un año con
+  cinco cifras y se guardaba.
+- `app/Services/Support/Localized.php` — fechas y decimales escritos en el
+  idioma de la petición ("3,5" en español, "3.5" en inglés), para los PDF.
 - `app/Http/Controllers/Auth/ProfileController.php` /
   `app/Services/Users/AvatarProcessor.php` — datos personales, cambio de
   contraseña y foto de perfil, mismo patrón que MIRA MarketLens. La foto
@@ -793,7 +806,13 @@ Medidas del API, con el motivo de cada una:
   Fuera de producción se ignora.
 - **Sesiones:** los tokens de Sanctum caducan a los 120 días
   (`SANCTUM_EXPIRATION`, en minutos), cambiar la contraseña cierra las demás
-  sesiones (se conserva la actual) y restablecerla cierra todas.
+  sesiones (se conserva la actual) y restablecerla cierra todas. Cada persona ve
+  las suyas y puede cerrarlas desde la app (`SessionController`, arriba): antes,
+  ante un móvil perdido, la única forma era cambiar la contraseña.
+- **El token para cambiar la contraseña va en el fragmento del enlace**
+  (`…/reset-password#token=…&email=…`, `AppServiceProvider`): el navegador no
+  manda esa parte a ningún servidor, así que no queda en los registros de
+  GitHub Pages ni en la cabecera `Referer`.
 - **Límites de peticiones** con limitadores con nombre y clave propia
   (`AppServiceProvider`): `api` (300/min por usuario, solo frena abusos) y
   `exports` (10/min, los PDF gastan CPU). Los `throttle:N,1` sin nombre
@@ -816,8 +835,9 @@ Medidas del API, con el motivo de cada una:
 - **Idioma de los errores** (`SetLocaleFromRequest`): el API contesta en el
   idioma de la cabecera `Accept-Language` (`es` o `en`; con otro valor o sin
   ella, `APP_LOCALE`). Los textos en español van envueltos en `__()` y su
-  traducción está en `lang/en.json`; un test falla si algún texto envuelto no
-  tiene traducción. Los PDF siguen solo en español.
+  traducción está en `lang/en.json`; un test falla si algún texto envuelto (en
+  `app/` o en las vistas) no tiene traducción. Los tres PDF y su nombre de
+  archivo salen en ese mismo idioma.
 - **Datos de la cuenta (RGPD):** `DELETE /api/user` (pide la contraseña actual)
   borra la cuenta: los bebés que solo cuidaba esa persona se borran con su
   historial y sus fotos (`BabyDeleter` borra las fotos cuando el borrado en la base

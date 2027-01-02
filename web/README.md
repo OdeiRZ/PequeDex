@@ -252,7 +252,8 @@ solo comprueban producción, pero el de desarrollo también está limpio):
   (`inviteCodeExpanded`) empieza siempre colapsado y no se recuerda
   entre visitas — solo hace falta una vez, al vincular al otro
   cuidador, y esa tarjeta se ve en cada visita al dashboard. Tocar el
-  nombre del bebé lo despliega; el botón de sexo/fecha de nacimiento,
+  nombre del bebé lo despliega (`InviteCodePanel.vue`: copiar, compartir el
+  enlace de invitación y generar otro código, con confirmación); el botón de sexo/fecha de nacimiento,
   al lado, es un control aparte que no colapsa ni expande nada al
   pulsarlo.
 - **Contador de contracciones** (`src/views/ContractionsView.vue`,
@@ -382,6 +383,22 @@ solo comprueban producción, pero el de desarrollo también está limpio):
   para no depender de que el backend ignore un valor que no debería
   haberse mandado.
 
+- **Formularios** — `NotesField.vue` añade una nota plegada a tomas, sueños,
+  pañales, temperaturas y medidas. `lib/feedDefaults.ts` decide con qué se
+  abre "+ Toma": el lado contrario al de la última de pecho, la cantidad del
+  último biberón, y biberón de entrada si lo fueron las tres últimas.
+- **Enlace de invitación** (`lib/inviteLink.ts`) — `…/#invitacion=CÓDIGO`, en
+  el fragmento para que el código no llegue a ningún servidor (los antiguos
+  `?invite_code=` siguen valiendo). Sin sesión lleva al registro con el código
+  puesto; con ella, a la hoja de unirse al bebé.
+- **Alta del bebé** (`BabyOnboardingWizard.vue`) — pregunta si ya ha nacido y
+  pide la fecha que corresponda. "Saltar" no guarda ninguna: antes dejaba la
+  de hoy como fecha prevista.
+- **Ajustes de "Tu cuenta"** (`AccountSheet.vue`) — se guardan al tocarlos;
+  `savedSetting()` es el patrón común: cambia en el acto y vuelve atrás si el
+  servidor lo rechaza y no se ha tocado otra vez. Uno nuevo es una entrada
+  más en `switches`.
+
 ## Idioma
 
 `src/i18n.ts` configura `vue-i18n` con español e inglés — ver la nota de
@@ -390,8 +407,11 @@ diferencia de los 5 idiomas de LudoDex/MIRA. Sin selector rápido en la
 cabecera (se quitó para ganar espacio en el nav, y porque quien usa la
 app a diario no va a cambiar de idioma mientras la usa): cambiarlo es
 ahora un control segmentado más dentro de "Tu cuenta"
-(`DashboardView.vue`, junto a nombre/email), que llama a `storeLocale()`
+(`AccountSheet.vue`, junto a nombre/email), que llama a `setLocale()`
 y persiste la elección en `localStorage` bajo la clave `pequedex_locale`.
+Solo el español va en el fichero principal: el inglés se descarga cuando
+hace falta (`loadLocale()`), y `main.ts` espera a tenerlo para montar la
+app; si falla, arranca en español.
 Login/registro no tienen cuenta todavía donde guardar esa preferencia,
 así que `getStoredLocale()` cae al idioma del navegador
 (`navigator.language`) en vez de forzar español — mismo patrón que
@@ -628,9 +648,8 @@ marcado/cableado.
 
 ## Sonido y vibración al interactuar
 
-Interruptor "Sonido y vibración al interactuar" en "Tu cuenta" (cuarta
-copia exacta del patrón de Predicciones/Borrar con swipe/Tarjetas
-resumen: `auth.user.interaction_feedback_enabled`,
+Interruptor "Sonido y vibración al interactuar" en "Tu cuenta"
+(`auth.user.interaction_feedback_enabled`,
 `PUT /user/interaction-feedback`, activado por defecto). Composable
 nuevo `useFeedback.ts` (`src/composables/`) — sin estado de singleton,
 solo funciones (`tap`/`success`/`error`/`cancel`/`select`/`nav`/
@@ -740,9 +759,8 @@ los puntos de interacción que ya existían en el código:
   descarta el caso de "sin cambio real", así que suena siempre que
   llega a ejecutarse, sin repetir esa comprobación.
 - **`toggleActionBarCategory()`** (`AccountSheet.vue`, accesos de la
-  barra principal): `tap()`, mismo criterio guardado-al-vuelo que
-  predicciones/borrar con swipe/tarjetas resumen/sonido al interactuar
-  en ese mismo fichero.
+  barra principal) y **`ToggleSwitch.vue`** (todos los interruptores):
+  `tap()`.
 - **`AppHeader.vue`**: `onOpenAccountSheet()` (`tap()` + abrir la hoja
   de "Tu cuenta") en el botón del avatar - no importaba `useFeedback`
   hasta ahora, era el único botón del header sin ningún sonido propio
@@ -790,9 +808,24 @@ verse bien en una captura:
   a 4,5:1 sobre blanco, el fondo crema y los chips `bg-brand/10`, que con
   `--brand` se quedaban en 3,1–3,5. En los temas oscuros es igual que
   `--brand`. Bordes, rellenos y botones siguen con `--brand`.
-  `--text-muted` claro es `#6a6058`. Lo vigila `e2e/accessibility.spec.ts`,
-  que pasa axe (WCAG 2.1 AA) por las pantallas principales, la hoja
-  "+ Toma" y "Tu cuenta" en claro y en oscuro.
+  `--text-muted` claro es `#6a6058`. Lo vigila `e2e/accessibility.spec.ts`
+  (axe, WCAG 2.1 AA) en claro y en oscuro.
+- **Texto del color de una categoría: tonos "tinta"** (`--feed-ink`,
+  `--danger-ink`..., clases `text-*-ink`, `categoryInk` en `lib/category.ts`):
+  al menos 4,6:1 sobre todos los fondos, también sobre su propio tinte al
+  15 %, donde el color normal se quedaba en 2,2–4,2.
+- **Campos e interruptores se distinguen del fondo**: su borde
+  (`--field-border`) da al menos 3:1; con `--border`, en oscuro, el campo no
+  se veía. El interruptor es uno solo, `ToggleSwitch.vue`; dentro de un
+  `<label>` se cambia tocando la fila entera.
+- **Tema elegido desde el primer pintado**: un script en línea de `index.html`
+  pone `data-theme` antes de que arranque la app (sin él, con el móvil en
+  claro y la app en oscuro, cada apertura empezaba en blanco), y
+  `color-scheme` lleva el tema a lo que pinta el navegador: el icono del
+  calendario de los campos de fecha, el autorrelleno, las barras.
+- **Móviles estrechos y letra grande**: nada se corta ni se pisa a 320 px ni
+  con la letra del sistema agrandada; lo que no cabe salta de línea
+  (`flex-wrap`), no se recorta. Lo comprueba `e2e/narrow-screen.spec.ts`.
 - **Sombras solo en lo que se toca**: `.card` (contenedores: Ritmo,
   Estadísticas, formularios) lleva un borde fino sin sombra;
   `.card-interactive` (resumen del día, tarjetas de enlace, filas de
@@ -981,7 +1014,7 @@ verse bien en una captura:
   nacimiento), no un proxy fijo de "30 días" - un bebé nacido un 31 no
   cambia a semanas antes de tiempo según cuántos días tenga el mes de
   nacimiento. El nombre del bebé pasa a la etiqueta pequeña ("Hoy con
-  Violeta"); tocarla sigue desplegando el código de invitación igual
+  Violeta"); tocarla sigue desplegando el panel de invitación igual
   que antes. El botón de ajustes (antes con el sexo y la fecha como
   su propia etiqueta, repitiendo lo que la tarjeta ya mostraba) pasa a
   ser solo un icono de lápiz, a la izquierda del chip de sexo
@@ -1439,6 +1472,19 @@ con foto se quedaba así de "colgado" en el móvil - ver `api/README.md`
 sobre `docker/uploads.ini`). Ahora cada uno muestra
 `t('dashboard.saveError')` por toast si falla.
 
+**Deshacer.** `toast.show()` admite un botón (`ToastAction`): al borrar un
+registro, una medida o una contracción el aviso dura 7 s en vez de 3, se
+para mientras se toca o tiene el foco, y "Deshacer"
+(`composables/useUndoAction.ts`) lo vuelve a apuntar; los registros y las
+contracciones (`babies.restoreLog()`/`restoreContraction()`), también sin
+conexión. Lo que no se puede recuperar pregunta antes: un hito (su foto se borra del todo)
+en el propio visor, y vacunas y revisiones con `ConfirmDeleteButton.vue`
+(dos toques; se arrepiente solo a los 4 s).
+
+El contenedor del aviso (`role="status"`) está siempre en la página, vacío:
+un lector de pantalla solo anuncia lo que aparece en una región que ya
+existía.
+
 ## Referencias de sueño por edad
 
 `lib/sleepReference.ts`: horas totales al día recomendadas
@@ -1478,6 +1524,9 @@ o 24 meses (total).
 > suelta y se reintenta en el siguiente sondeo). Reintentar es seguro por el
 > `client_uuid`; las ediciones son `PUT` y borrar algo ya borrado cuenta como
 > éxito. El resto de peticiones conserva los 45 s de `lib/api.ts`.
+>
+> Lo que aún no se ha enviado también se edita: `updateUnsent()` cambia el alta en la
+> cola, y el servidor la recibe ya corregida.
 >
 > El envío es **un solo ciclo** por instancia del store (`flushStateOf()`): repite
 > mientras entren registros nuevos, y si se hace un cambio sobre un alta que aún se
@@ -1627,10 +1676,17 @@ sesión" solo se ven así. `e2e/smoke.spec.ts`:
 - **los atajos del icono** (`?atajo=toma|sueno|panal`) abren su formulario, dejan la
   URL limpia, y un valor desconocido se ignora (4 pruebas).
 
-Además, `e2e/offline-shell.spec.ts` (la app abre sin conexión una vez visitada),
-`e2e/offline-slow.spec.ts` (red colgada y API lenta) y `e2e/reconnect.spec.ts`
-(tiempo hasta sincronizar tras volver la red, con presupuesto de 12 s): 16 pruebas
-en total.
+Además, 33 pruebas en total: `offline-shell.spec.ts` (la app abre sin conexión una
+vez visitada), `offline-slow.spec.ts` (red colgada y API lenta), `reconnect.spec.ts`
+(tiempo hasta sincronizar tras volver la red, con presupuesto de 12 s),
+`invite.spec.ts` (el enlace de invitación, con cuenta y sin ella), `theme.spec.ts`
+(el tema elegido, desde el primer pintado), `narrow-screen.spec.ts` (nada se corta ni
+se sale a 320 px) y `accessibility.spec.ts` (axe en los dos temas, con datos reales:
+las pantallas, las de antes de entrar y las hojas abiertas).
+
+La configuración usa un solo proceso; en local se puede acelerar con
+`npx playwright test --workers=2`. Los puertos son fijos: no lances dos ejecuciones a
+la vez.
 
 `e2e/offline-slow.spec.ts` (la red que NO falla al instante): con la conexión
 **colgada**, "Finalizar" hace desaparecer el botón y muestra "pendiente de enviar"
@@ -1651,6 +1707,19 @@ principales), ni el API ni la web se publican. Lo aprobó un historial de
 12 ejecuciones seguidas en verde.
 
 ## Arranque rápido: una petición y la última foto guardada
+
+**Lo que no se ve al abrir no se monta ni se descarga con lo demás:**
+
+- `BottomSheet.vue` monta su contenido la primera vez que se abre, y luego lo
+  conserva. Las hojas del Dashboard estaban montadas desde el arranque: 1.095
+  elementos frente a 242. En Chrome con la CPU a un cuarto, el trabajo de cada
+  apertura (script, estilos y maquetación) bajó de ~390 a ~246 ms.
+- El inglés y `AccountSheet.vue` van en ficheros aparte. La hoja se descarga en el
+  primer momento libre (`lib/whenIdle.ts`) o al tocar el avatar. Y los indicadores
+  de `define` en `vite.config.ts` quitan lo que no se usa de Vue y vue-i18n. El
+  fichero principal pasó de 137,9 a 117 kB comprimidos. Solo cuenta en la primera
+  visita y en cada versión nueva: con la app ya guardada, el arranque medido es el
+  mismo.
 
 Medido en producción (Render + Neon, planes gratuitos): el API
 dormido tarda ~12 s en contestar la primera petición, y cada petición
@@ -1779,8 +1848,8 @@ lo cogen en su siguiente comprobación.
 - **Content-Security-Policy**: GitHub Pages no deja fijar cabeceras HTTP, así
   que la política va como `<meta>` que añade un plugin de Vite **solo al
   build** (`vite.config.ts`; en desarrollo bloquearía los scripts del HMR).
-  Scripts solo del propio origen más el hash del script en línea de
-  `index.html`; `connect-src` solo al propio origen y al API (el origen de
+  Scripts solo del propio origen más el hash de los dos scripts en línea de
+  `index.html` (el tema y la ruta de `404.html`); `connect-src` solo al propio origen y al API (el origen de
   `VITE_API_URL` en el momento del build: sin esa variable el build apunta a
   `localhost` y bloquearía el API real); imágenes de cualquier `https`
   (fotos de hitos con URL temporal de R2), `data:` y `blob:`; fuentes y estilos solo del propio origen (la app no
@@ -1810,8 +1879,15 @@ lo cogen en su siguiente comprobación.
   columnas de la rueda de fecha/hora (`WheelColumn.vue`) se enfocan con Tab y
   se manejan con flechas, Re Pág/Av Pág, Inicio y Fin; el botón de rotura de
   bolsa de Contracciones tiene nombre; el Dashboard tiene un `h1` solo para
-  lectores de pantalla. Comprobado con axe-core (sin violaciones en las cinco
-  pantallas principales).
+  lectores de pantalla. Al cambiar de pantalla cambia el título de la pestaña y
+  el foco pasa al `h1` (`lib/focusContent.ts`); hay un enlace para saltar al
+  contenido. Las opciones excluyentes son grupos de radio de verdad
+  (`ChipRadioGroup.vue`: una parada de Tab y flechas), igual que el mapa de
+  actividad. Comprobado con axe-core en la CI, en los dos temas y con datos
+  reales, en todas las pantallas y hojas.
+- **Sesiones abiertas** (Tu cuenta, `SessionsSection.vue`): desde qué dispositivo
+  (`lib/deviceName.ts`, "Chrome · Android") y cuándo se usó cada una; se puede
+  cerrar una o todas las demás. Se piden al desplegar la lista.
 - **Tus datos** (Tu cuenta, abajo): primero "Descargar copia", que baja un
   JSON con todo y pasa a "Copia descargada"; debajo, "Eliminar mi cuenta"
   plegado en una fila con un resumen de una línea. Al abrirlo explica en

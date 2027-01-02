@@ -7,6 +7,64 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Mejoras de enero de 2027
+
+**Más fácil de usar**
+
+- **Deshacer.** Al borrar un registro, una medida o una contracción, el aviso lleva un botón
+  "Deshacer" durante 7 segundos. Un hito, cuya foto no se puede recuperar, pregunta antes; las
+  vacunas y las revisiones se borran en dos toques.
+- **Notas** en tomas, sueños, pañales, temperaturas y medidas.
+- **Lo que aún no se ha enviado también se puede editar**, no solo borrar.
+- **El formulario de la toma propone lo que toca**: el lado contrario al de la última de pecho,
+  la cantidad del último biberón, y biberón de entrada si lo fueron las tres últimas.
+- **Invitar es compartir un enlace.** Quien lo abre llega con el código ya escrito, también si
+  antes tiene que crear su cuenta. Generar otro código pide confirmación: el anterior deja de
+  valer.
+- **El alta del bebé pregunta si ya ha nacido** y pide la fecha que corresponda. Antes, "Saltar"
+  la fecha prevista guardaba la de hoy.
+- El nombre y la fecha prevista del bebé se pueden cambiar.
+- **Sesiones abiertas** en "Tu cuenta": desde qué dispositivo y cuándo se usó cada una, con la
+  opción de cerrar una o todas las demás.
+- **Un solo interruptor en toda la app**, que se cambia tocando también su texto. Apagado, sobre
+  una tarjeta, casi no se distinguía.
+- Las revisiones médicas se separan en próximas y anteriores, y de las medidas se ven las tres
+  últimas con "Ver todas".
+
+**Pantalla y accesibilidad**
+
+- **En el tema oscuro**, abrir la app con el móvil en modo claro ya no empieza con un fogonazo
+  blanco, y el icono del calendario se ve.
+- **En móviles estrechos o con la letra grande** ya no se cortan las horas de sueño del resumen
+  ("14,…"), ni se pisan el nombre y la fecha de una vacuna, ni se sale el botón de la temperatura.
+- **Contraste suficiente en todos los textos y en el borde de los campos**, también sobre las
+  tarjetas de color.
+- **Con teclado o lector de pantalla**: cada pantalla tiene su título y recibe el foco al
+  cambiar, hay un enlace para saltar al contenido, los avisos se anuncian siempre, las opciones
+  excluyentes se recorren con las flechas y el mapa de actividad es una sola parada del tabulador.
+- La descripción larga de un hito se desplaza en su sitio: antes echaba los botones fuera.
+
+**Idiomas**
+
+- **Los PDF salen en el idioma de la app**, con su nombre de archivo, y los decimales llevan coma
+  en español.
+- Los avisos de error dicen el nombre de cada campo, en los dos idiomas.
+
+**Rendimiento**
+
+- **Un tercio menos de trabajo al abrir la app.** Los formularios se montan al abrirlos: la
+  pantalla de inicio pasa de 1.095 a 242 elementos, y de unos 390 a 246 ms de cálculo en un
+  móvil lento simulado (Chrome con la CPU a un cuarto).
+- **Un 15 % menos de descarga para abrirla** (137,9 → 117 kB comprimidos el fichero principal):
+  el inglés, la hoja de cuenta y las partes de las librerías que no se usan van aparte. Se nota en
+  la primera visita y en cada versión nueva; con la app ya guardada, el arranque tarda lo mismo.
+
+**Seguridad**
+
+- **El código de invitación y el token para cambiar la contraseña viajan en el fragmento del
+  enlace** (lo que va tras `#`), que el navegador no envía a ningún servidor.
+- **Las fechas tienen límites razonables**: un año con cinco cifras se guardaba.
+
 ### Segunda revisión de enero de 2027
 
 - **Las horas de los PDF son las de tu móvil.** En el de contracciones, el de estadísticas y el

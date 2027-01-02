@@ -26,6 +26,7 @@ import {
 } from '@/stores/babies'
 import { useToastStore, type ToastAction } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
+import { useDateLocale } from '@/composables/useDateLocale'
 import { needsFullVitaminDHistory, VITAMIN_D_RECENT_DAYS } from '@/composables/useVitaminDReminder'
 import ActionBar from '@/components/ActionBar.vue'
 import AppMark from '@/components/AppMark.vue'
@@ -118,9 +119,9 @@ const auth = useAuthStore()
 const babies = useBabiesStore()
 const toast = useToastStore()
 const feedback = useFeedback()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
-const dateLocale = computed(() => (locale.value === 'es' ? 'es-ES' : 'en-GB'))
+const dateLocale = useDateLocale()
 
 // Nothing logged for a baby can predate its own birth - used as `min` on
 // every quick-log date field below. `undefined` (not set) when the baby

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { apiClient, clearStoredToken, getStoredToken, storeToken } from '@/lib/api'
 import type { Category } from '@/lib/category'
+import { deviceName } from '@/lib/deviceName'
 import { clearSnapshot, loadSnapshot } from '@/lib/snapshot'
 import type { DiaperSize, TemperatureMethod } from './babies'
 import { useBabiesStore } from './babies'
@@ -42,6 +43,15 @@ export interface User {
   /** Si el API exige el email confirmado (REQUIRE_EMAIL_VERIFICATION). Con
    * `false` no se le pide nada a nadie, aunque no haya confirmado. */
   email_verification_required: boolean
+}
+
+/** Un dispositivo con la sesión abierta. */
+export interface DeviceSession {
+  id: number
+  /** null = se abrió con una versión de la app que no decía desde dónde. */
+  device_name: string | null
+  last_used_at: string
+  current: boolean
 }
 
 /** Lo que trae el enlace del correo de confirmación (ver VerifyEmailNotification). */
@@ -108,12 +118,15 @@ export const useAuthStore = defineStore('auth', {
 
   actions: {
     async register(payload: RegisterPayload) {
-      const { data } = await apiClient.post('/register', payload)
+      const { data } = await apiClient.post('/register', {
+        ...payload,
+        device_name: deviceName(),
+      })
       this.setSession(data.user, data.token)
     },
 
     async login(payload: LoginPayload) {
-      const { data } = await apiClient.post('/login', payload)
+      const { data } = await apiClient.post('/login', { ...payload, device_name: deviceName() })
       this.setSession(data.user, data.token)
     },
 
@@ -176,6 +189,19 @@ export const useAuthStore = defineStore('auth', {
 
     // Todos los datos de la cuenta en un JSON (portabilidad). Devuelve el
     // Blob; quien lo llama dispara la descarga (mismo patrón que los PDF).
+    async fetchSessions(): Promise<DeviceSession[]> {
+      const { data } = await apiClient.get('/user/sessions')
+      return data.data
+    },
+
+    async closeSession(id: number) {
+      await apiClient.delete(`/user/sessions/${id}`)
+    },
+
+    async closeOtherSessions() {
+      await apiClient.delete('/user/sessions')
+    },
+
     async exportData(): Promise<Blob> {
       const { data } = await apiClient.get('/user/export', { responseType: 'blob' })
       return data

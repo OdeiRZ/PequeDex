@@ -12,6 +12,7 @@ import CategoryIcon from '@/components/CategoryIcon.vue'
 import ChipRadioGroup from '@/components/ChipRadioGroup.vue'
 import PasswordField from '@/components/PasswordField.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import SessionsSection from '@/components/SessionsSection.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { useFeedback } from '@/composables/useFeedback'
 import {
@@ -592,6 +593,9 @@ async function onToggleAlertsEnabled() {
   }
 }
 
+// Cuántas veces se ha abierto: la lista de sesiones empieza plegada cada vez.
+const sheetOpenings = ref(0)
+
 // Reset the form fields each time the sheet opens, in response to the
 // shared `ui.accountSheetOpen` flag - not at a call site, since this
 // component has none of its own (AppHeader opens it via the store).
@@ -600,6 +604,7 @@ watch(
   (open) => {
     if (!open) return
 
+    sheetOpenings.value++
     profileName.value = auth.user?.name ?? ''
     profileEmail.value = auth.user?.email ?? ''
     profileCurrentPassword.value = ''
@@ -1109,6 +1114,8 @@ watch(
         </svg>
       </button>
     </form>
+
+    <SessionsSection :key="sheetOpenings" />
 
     <!-- "Tus datos": primero lo que se hace a menudo y sin riesgo (llevarse una
          copia), luego lo irreversible, plegado. Al abrir "Eliminar mi cuenta" se

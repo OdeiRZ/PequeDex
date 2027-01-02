@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useBabiesStore, type Contraction } from '@/stores/babies'
 import { useToastStore } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
+import { useDateLocale } from '@/composables/useDateLocale'
 import { useScreenWakeLock } from '@/composables/useScreenWakeLock'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ContractionTimeline from '@/components/ContractionTimeline.vue'
@@ -20,9 +21,9 @@ import { requestErrorMessage } from '@/lib/api'
 const babies = useBabiesStore()
 const toast = useToastStore()
 const feedback = useFeedback()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
-const dateLocale = computed(() => (locale.value === 'es' ? 'es-ES' : 'en-GB'))
+const dateLocale = useDateLocale()
 
 const loading = ref(true)
 // La lista no se pudo leer. Con el bebé ya conocido no bloquea nada: se puede cronometrar

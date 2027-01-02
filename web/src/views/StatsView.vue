@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useBabiesStore } from '@/stores/babies'
 import { useToastStore } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
+import { useDateLocale } from '@/composables/useDateLocale'
 import AppMark from '@/components/AppMark.vue'
 import HourBucketChart from '@/components/HourBucketChart.vue'
 import GrowthLineChart from '@/components/GrowthLineChart.vue'
@@ -50,13 +51,13 @@ import {
 } from '@/lib/sleepReference'
 import type { DiaperResidueColor, DiaperSize } from '@/stores/babies'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const auth = useAuthStore()
 const babies = useBabiesStore()
 const toast = useToastStore()
 const feedback = useFeedback()
 
-const dateLocale = computed(() => (locale.value === 'es' ? 'es-ES' : 'en-GB'))
+const dateLocale = useDateLocale()
 
 // Mismo significado que ya usa la barra de accesos del dashboard
 // (`enabledCategories` en `DashboardView.vue`) y el propio backend:

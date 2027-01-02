@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useBabiesStore, type Checkup, type Vaccination } from '@/stores/babies'
 import { useToastStore } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
+import { useDateLocale } from '@/composables/useDateLocale'
 import AppMark from '@/components/AppMark.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { extractValidationMessage } from '@/lib/api'
@@ -21,9 +22,9 @@ import { groupVaccinations, vaccinationStatus, type VaccinationStatus } from '@/
 const babies = useBabiesStore()
 const toast = useToastStore()
 const feedback = useFeedback()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
-const dateLocale = computed(() => (locale.value === 'es' ? 'es-ES' : 'en-GB'))
+const dateLocale = useDateLocale()
 const loading = ref(true)
 
 // Sin conexión se enseña lo que ya se tenga (viene también con el Dashboard); solo si no

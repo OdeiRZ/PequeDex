@@ -12,7 +12,7 @@ class Contraction extends Model
     /** @use HasFactory<ContractionFactory> */
     use HasFactory;
 
-    protected $fillable = ['baby_id', 'user_id', 'started_at', 'ended_at', 'intensity'];
+    protected $fillable = ['baby_id', 'user_id', 'started_at', 'ended_at', 'intensity', 'client_uuid'];
 
     /**
      * @return array<string, string>

@@ -288,3 +288,25 @@ it('404s when the feed id does not belong to the given baby', function () {
         'type' => 'biberon', 'amount_ml' => 100, 'started_at' => '2026-08-30 10:00:00',
     ])->assertNotFound();
 });
+
+it('clears what does not apply when a feed changes type', function () {
+    $user = actingAsUser();
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
+    $feed = Feed::factory()->for($baby)->for($user, 'loggedBy')->create([
+        'type' => 'biberon', 'side' => null, 'milk_type' => null, 'amount_ml' => 120, 'started_at' => '2026-08-30 08:00:00',
+    ]);
+    $url = "/api/babies/{$baby->id}/feeds/{$feed->id}";
+
+    $this->putJson($url, ['type' => 'pecho', 'side' => 'derecho', 'milk_type' => 'leche', 'started_at' => '2026-08-30 08:00:00', 'ended_at' => '2026-08-30 08:20:00'])
+        ->assertOk()
+        ->assertJsonPath('data.amount_ml', null)
+        ->assertJsonPath('data.ended_at', '2026-08-30T08:20:00.000000Z');
+
+    $this->putJson($url, ['type' => 'biberon', 'amount_ml' => 90, 'started_at' => '2026-08-30 08:00:00'])
+        ->assertOk()
+        ->assertJsonPath('data.side', null)
+        ->assertJsonPath('data.milk_type', null)
+        ->assertJsonPath('data.ended_at', null)
+        ->assertJsonPath('data.amount_ml', 90);
+});

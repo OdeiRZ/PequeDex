@@ -144,3 +144,34 @@ it('lists contractions newest first', function () {
         ->assertJsonPath('data.0.id', $second->id)
         ->assertJsonPath('data.1.id', $first->id);
 });
+
+it('stores a contraction timed offline, already finished, and does not duplicate it when resent', function () {
+    $user = actingAsUser();
+    $baby = babyForContractionTest($user);
+    $log = [
+        'client_uuid' => '7b0c2c1e-7a55-4c37-9f0c-3f7f6d1f0a11',
+        'started_at' => '2026-09-16T15:13:10Z',
+        'ended_at' => '2026-09-16T15:14:05Z',
+        'intensity' => 2,
+    ];
+
+    $created = $this->postJson("/api/babies/{$baby->id}/contractions", $log)
+        ->assertCreated()
+        ->assertJsonPath('data.ended_at', '2026-09-16T15:14:05.000000Z')
+        ->assertJsonPath('data.intensity', 2);
+    $this->postJson("/api/babies/{$baby->id}/contractions", $log)
+        ->assertOk()
+        ->assertJsonPath('data.id', $created->json('data.id'));
+
+    expect($baby->contractions()->count())->toBe(1);
+});
+
+it('rejects a contraction that ends before it starts or without a start', function () {
+    $user = actingAsUser();
+    $baby = babyForContractionTest($user);
+
+    $this->postJson("/api/babies/{$baby->id}/contractions", ['started_at' => '2026-09-16 15:13:00', 'ended_at' => '2026-09-16 15:12:00'])
+        ->assertJsonValidationErrors('ended_at');
+    $this->postJson("/api/babies/{$baby->id}/contractions", ['ended_at' => '2026-09-16 15:12:00'])
+        ->assertJsonValidationErrors('started_at');
+});

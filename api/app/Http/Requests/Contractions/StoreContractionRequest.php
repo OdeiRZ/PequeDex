@@ -19,10 +19,13 @@ class StoreContractionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // Optional: the normal "Inicio de contracción" tap sends no
-            // body at all, the controller defaults to now() - this only
-            // matters if a caller ever wants to backdate the start.
-            'started_at' => ['sometimes', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString()],
+            'client_uuid' => ['nullable', 'uuid'],
+            // La hora de inicio la pone el móvil, el mismo reloj que pone la de fin. Sin
+            // ella (una versión anterior de la app), el controlador usa la del servidor.
+            'started_at' => ['required_with:ended_at', 'date', 'before_or_equal:'.now()->addMinute()->toDateTimeString()],
+            // Apuntada sin conexión, puede llegar ya terminada.
+            'ended_at' => ['nullable', 'date', 'after_or_equal:started_at', 'before_or_equal:'.now()->addMinute()->toDateTimeString()],
+            'intensity' => ['sometimes', 'required', 'integer', 'between:0,2'],
         ];
     }
 
@@ -34,6 +37,10 @@ class StoreContractionRequest extends FormRequest
         return [
             'started_at.date' => __('La hora de inicio no es una fecha válida.'),
             'started_at.before_or_equal' => __('La hora de inicio no puede ser posterior al momento actual.'),
+            'ended_at.date' => __('La hora de fin no es una fecha válida.'),
+            'ended_at.after_or_equal' => __('La hora de fin no puede ser anterior a la hora de inicio.'),
+            'ended_at.before_or_equal' => __('La hora de fin no puede ser posterior al momento actual.'),
+            'intensity.between' => __('La intensidad no es válida.'),
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Feeds;
 
+use App\Enums\FeedType;
 use App\Http\Controllers\Concerns\CreatesIdempotently;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Feeds\StoreFeedRequest;
@@ -40,7 +41,14 @@ class FeedController extends Controller
         // segment doesn't match) rather than trusting the two route
         // segments agree with each other.
         $feedModel = $baby->feeds()->findOrFail($feed);
-        $feedModel->update($request->validated());
+        // Lo que no va con el nuevo tipo de toma se vacía: un biberón corregido a
+        // pecho conservaba sus mililitros, y luego no dejaba finalizar la toma.
+        $notApplicable = match ($request->enum('type', FeedType::class)) {
+            FeedType::Pecho => ['amount_ml'],
+            FeedType::Biberon => ['side', 'milk_type', 'ended_at'],
+            default => ['side', 'milk_type', 'ended_at', 'amount_ml'],
+        };
+        $feedModel->update([...$request->validated(), ...array_fill_keys($notApplicable, null)]);
 
         return response()->json(['data' => $feedModel]);
     }

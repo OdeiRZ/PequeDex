@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Contractions;
 
+use App\Http\Controllers\Concerns\CreatesIdempotently;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Contractions\StoreContractionRequest;
 use App\Http\Requests\Contractions\UpdateContractionRequest;
@@ -10,6 +11,8 @@ use Illuminate\Http\JsonResponse;
 
 class ContractionController extends Controller
 {
+    use CreatesIdempotently;
+
     public function index(Baby $baby): JsonResponse
     {
         $this->authorize('view', $baby);
@@ -22,9 +25,8 @@ class ContractionController extends Controller
     // SleepController.
     public function store(StoreContractionRequest $request, Baby $baby): JsonResponse
     {
-        $contraction = $baby->contractions()->create([
-            'started_at' => $request->validated('started_at') ?? now(),
-            'user_id' => $request->user()->id,
+        return $this->createOnce($baby->contractions(), [
+            'started_at' => now(),
             // Set explicitly, not left to the migration's DB-level
             // default: Eloquent's create() reflects back only what was
             // passed in, so an omitted key comes back null in the JSON
@@ -35,9 +37,9 @@ class ContractionController extends Controller
             // `ended_at === null` check to detect the running contraction
             // never matches and the start/stop button gets stuck.
             'ended_at' => null,
+            ...$request->validated(),
+            'user_id' => $request->user()->id,
         ]);
-
-        return response()->json(['data' => $contraction], 201);
     }
 
     public function update(UpdateContractionRequest $request, Baby $baby, int $contraction): JsonResponse

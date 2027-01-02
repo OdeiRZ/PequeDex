@@ -10,3 +10,9 @@ Object.defineProperty(window.navigator, 'language', {
   value: 'es-ES',
   configurable: true,
 })
+
+// La app pide el inglés aparte y solo si hace falta (ver i18n.ts); las pruebas cambian de
+// idioma sin esperar, así que aquí ya está. Con import() para que `navigator.language`, de
+// arriba, quede fijado antes.
+const { loadLocale } = await import('@/i18n')
+await loadLocale('en')

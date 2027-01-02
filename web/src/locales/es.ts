@@ -4,6 +4,7 @@ export default {
   },
   common: {
     skipToContent: 'Saltar al contenido',
+    downloadError: 'No se ha podido descargar. Comprueba la conexión e inténtalo de nuevo.',
     loading: 'Cargando...',
     loadError: 'No se ha podido cargar. Puede que la API esté despertando tras un rato inactiva.',
     networkError: 'Sin conexión. Comprueba tu red e inténtalo de nuevo.',

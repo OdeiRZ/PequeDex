@@ -26,7 +26,7 @@ import { DIAPER_SIZES } from '@/lib/diaperSize'
 import { FEED_DURATION_OPTIONS, feedDurationLabel } from '@/lib/feedDuration'
 import { TEMPERATURE_METHODS } from '@/lib/temperature'
 import { requestErrorMessage } from '@/lib/api'
-import { storeLocale } from '@/i18n'
+import { setLocale } from '@/i18n'
 
 // Mounted once in App.vue, a sibling of AppHeader (which opens this via
 // `ui.openAccountSheet()`, a shared store flag - AppHeader is a sibling
@@ -67,11 +67,14 @@ const localeOptions = computed(() => [
 // `Locale`, because `locale` from useI18n() is itself typed as plain
 // `string` (no module augmentation ties it to our own Locale union) -
 // narrow it back down before storing.
-function onSelectLocale(value: string) {
+async function onSelectLocale(value: string) {
   if (value !== 'es' && value !== 'en') return
 
-  locale.value = value
-  storeLocale(value)
+  try {
+    await setLocale(value)
+  } catch {
+    toast.show(t('common.downloadError'), 'error')
+  }
 }
 
 const currentPassword = ref('')
@@ -624,6 +627,8 @@ watch(
     deleteOpen.value = false
     deletePassword.value = ''
   },
+  // Si se toca el avatar antes de que este fichero llegue, nace ya abierta (ver App.vue).
+  { immediate: true },
 )
 </script>
 

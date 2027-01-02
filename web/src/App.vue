@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute } from 'vue-router'
 import { apiClient } from '@/lib/api'
 import { startBackgroundSync, type BackgroundSync } from '@/lib/backgroundSync'
 import { focusContent } from '@/lib/focusContent'
 import { watchOtherTabs } from '@/lib/otherTabs'
+import { whenIdle } from '@/lib/whenIdle'
 import { useAuthStore } from '@/stores/auth'
 import { useBabiesStore } from '@/stores/babies'
 import { usePendingWritesStore } from '@/stores/pendingWrites'
 import { useToastStore } from '@/stores/toast'
-import AccountSheet from '@/components/AccountSheet.vue'
+import { useUiStore } from '@/stores/ui'
 import AppHeader from '@/components/AppHeader.vue'
 import EmailVerificationBanner from '@/components/EmailVerificationBanner.vue'
 import UpdateBanner from '@/components/UpdateBanner.vue'
@@ -107,6 +108,28 @@ watch(
 
 onUnmounted(stopSync)
 
+// "Tu cuenta" va en su propio fichero: para pintar la app no hace falta. Se pide en el
+// primer rato libre, o al tocar el avatar si llega antes.
+const ui = useUiStore()
+const accountSheet = shallowRef<Component | null>(null)
+
+async function loadAccountSheet() {
+  accountSheet.value ??= (await import('@/components/AccountSheet.vue')).default
+}
+
+onMounted(() => whenIdle(() => void loadAccountSheet().catch(() => {})))
+
+watch(
+  () => ui.accountSheetOpen,
+  (open) => {
+    if (!open) return
+    loadAccountSheet().catch(() => {
+      ui.closeAccountSheet()
+      toast.show(t('common.downloadError'), 'error')
+    })
+  },
+)
+
 // Cada pantalla con su título: es lo que se lee en la pestaña y en el historial, y lo
 // primero que dice un lector de pantalla.
 watch(
@@ -175,6 +198,6 @@ onUnmounted(
          in AppHeader (also global) works from every route - it used to
          live only in DashboardView.vue, so it silently did nothing from
          /contracciones or any other page. -->
-    <AccountSheet v-if="auth.user" />
+    <component :is="accountSheet" v-if="auth.user && accountSheet" />
   </div>
 </template>

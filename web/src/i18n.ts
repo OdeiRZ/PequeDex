@@ -1,7 +1,6 @@
 import { watch } from 'vue'
 import { createI18n } from 'vue-i18n'
 import es from '@/locales/es'
-import en from '@/locales/en'
 
 export type Locale = 'es' | 'en'
 
@@ -21,16 +20,32 @@ export function getStoredLocale(): Locale {
   return (navigator.language ?? '').toLowerCase().startsWith('en') ? 'en' : 'es'
 }
 
-export function storeLocale(locale: Locale): void {
-  localStorage.setItem(STORAGE_KEY, locale)
-}
-
+// Solo el español va con la app; el inglés se pide aparte (loadLocale) y únicamente si
+// hace falta. Mientras no llega, lo que se pinte sale en español (`fallbackLocale`).
 export const i18n = createI18n({
   legacy: false,
   locale: getStoredLocale(),
   fallbackLocale: 'es',
-  messages: { es, en },
+  messages: { es, en: {} as typeof es },
 })
+
+let englishLoaded = false
+
+/** Trae los textos de un idioma si aún no están. Falla si no se pueden descargar. */
+export async function loadLocale(locale: Locale): Promise<void> {
+  if (locale === 'es' || englishLoaded) return
+
+  const { default: en } = await import('@/locales/en')
+  i18n.global.setLocaleMessage('en', en)
+  englishLoaded = true
+}
+
+/** Cambia el idioma de la app y lo recuerda en este dispositivo. */
+export async function setLocale(locale: Locale): Promise<void> {
+  await loadLocale(locale)
+  i18n.global.locale.value = locale
+  localStorage.setItem(STORAGE_KEY, locale)
+}
 
 // Keeps <html lang> in sync with the active locale (accessibility/SEO),
 // including the very first paint - index.html hardcodes lang="es" as a

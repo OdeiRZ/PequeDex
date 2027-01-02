@@ -4,6 +4,7 @@ export default {
   },
   common: {
     skipToContent: 'Skip to content',
+    downloadError: 'Could not download it. Check your connection and try again.',
     loading: 'Loading...',
     loadError: 'Could not load. The API may be waking up after a while idle.',
     networkError: 'No connection. Check your network and try again.',

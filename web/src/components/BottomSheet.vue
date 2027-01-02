@@ -9,6 +9,18 @@ function close() {
   emit('update:open', false)
 }
 
+// El contenido se monta la primera vez que se abre y ya se queda: el Dashboard tiene una
+// docena de hojas con formularios y ruedas de fecha, y montarlas al arrancar era más de
+// un tercio del trabajo de abrir la app. Con `pre` (por defecto) está listo en el mismo
+// pintado en que la hoja sube, antes de mover el foco (más abajo, `post`).
+const mounted = ref(props.open)
+watch(
+  () => props.open,
+  (open) => {
+    if (open) mounted.value = true
+  },
+)
+
 const panelRef = ref<HTMLElement | null>(null)
 let previouslyFocusedElement: HTMLElement | null = null
 
@@ -208,7 +220,7 @@ function onGrabPointerUp(event: PointerEvent) {
           @pointerup="onGrabPointerUp"
           @pointercancel="onGrabPointerUp"
         ></div>
-        <slot />
+        <slot v-if="mounted" />
       </div>
     </div>
   </Teleport>

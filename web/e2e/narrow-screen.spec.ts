@@ -6,6 +6,9 @@ import { createSession, signIn } from './session'
 // nombres de las vacunas quedaban debajo de su fecha, y con 360 px las horas de sueño del
 // resumen se leían "14,…".
 const SLOW_FIRST_LOAD_MS = 45_000
+// Ancha a propósito, y la misma en Windows y en el Linux de la CI: con la del sistema, que
+// cambia de un equipo a otro, la prueba pasaría en un sitio y fallaría en otro.
+const WIDE_FONT = "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }"
 const SCREENS = ['./', './estadisticas', './vacunas', './contracciones', './sonidos']
 
 /** Los textos que no caben en su propia caja. */
@@ -48,6 +51,7 @@ test('nothing spills over, is cut or overlaps on a narrow phone', async ({ page,
 
   for (const screen of SCREENS) {
     await page.goto(screen)
+    await page.addStyleTag({ content: WIDE_FONT })
     await expect(page.locator('main h1').first()).toBeAttached({ timeout: SLOW_FIRST_LOAD_MS })
     await expect(page.getByText('Cargando...')).toHaveCount(0)
     const width = await page.evaluate(() => document.documentElement.scrollWidth)

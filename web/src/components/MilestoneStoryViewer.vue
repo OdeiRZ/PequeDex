@@ -257,7 +257,7 @@ function onTouchEnd(event: TouchEvent) {
           </div>
           <button
             type="button"
-            class="like-btn relative flex shrink-0 flex-col items-center gap-0.5"
+            class="tap-area relative flex shrink-0 flex-col items-center gap-0.5"
             :aria-label="t(isLiked ? 'dashboard.milestones.liked' : 'dashboard.milestones.like')"
             @click="emit('toggleLike')"
           >
@@ -290,7 +290,12 @@ function onTouchEnd(event: TouchEvent) {
           </button>
         </div>
 
-        <p v-if="milestone.description" class="text-sm whitespace-pre-line text-white/90">
+        <!-- Una descripción larga se desplaza dentro de su sitio: sin tope, echaba los botones
+             fuera de la pantalla y dejaba la foto sin hueco. -->
+        <p
+          v-if="milestone.description"
+          class="max-h-[30dvh] overflow-y-auto text-sm break-words whitespace-pre-line text-white/90"
+        >
           {{ milestone.description }}
         </p>
 

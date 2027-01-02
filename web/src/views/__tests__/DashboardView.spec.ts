@@ -254,6 +254,55 @@ describe('DashboardView', () => {
       expect(babies.growthMeasurements).toEqual([])
       expect(babies.dataMissing).toBe(true)
     })
+
+    async function tryToLeave(error: unknown) {
+      const view = await mountDashboard()
+      vi.mocked(apiClient.delete).mockRejectedValue(error)
+      const press = async (key: string) => {
+        const label = i18n.global.t(`dashboard.babySettings.${key}`)
+        await view
+          .findAll('button')
+          .find((button) => button.text() === label)!
+          .trigger('click')
+        await flushPromises()
+      }
+      ;(view.vm as unknown as { openSheet: (sheet: string) => void }).openSheet('settings')
+      await flushPromises()
+      await press('leaveBaby')
+      await press('leaveConfirmYes')
+      return view.text()
+    }
+
+    it('offers to delete the baby only to the last person looking after it', async () => {
+      const prompt = i18n.global.t('dashboard.babySettings.deleteBabyPrompt')
+      const sole = { isAxiosError: true, response: { status: 422, data: {} } }
+      expect(await tryToLeave(sole)).toContain(prompt)
+    })
+
+    it('does not take a connection problem while leaving for being the last one', async () => {
+      const text = await tryToLeave(offline)
+      expect(text).toContain('Sin conexión')
+      expect(text).not.toContain(i18n.global.t('dashboard.babySettings.deleteBabyPrompt'))
+    })
+
+    it('sends an emptied growth field as empty, so the old value goes away', async () => {
+      const view = await mountDashboard()
+      vi.mocked(apiClient.put).mockResolvedValue(ok({ data: {} }))
+      const vm = view.vm as unknown as {
+        openGrowthEdit: (measurement: unknown) => void
+        growthWeightKg: string
+        onSubmitGrowth: () => Promise<void>
+      }
+      vm.openGrowthEdit({ id: 3, measured_at: '2026-12-01', weight_grams: 5555, height_cm: 58 })
+      vm.growthWeightKg = ''
+      await vm.onSubmitGrowth()
+
+      expect(apiClient.put).toHaveBeenCalledWith(
+        '/babies/1/growth-measurements/3',
+        expect.objectContaining({ weight_grams: null, height_cm: 58 }),
+        expect.anything(),
+      )
+    })
   })
 
   describe('browsing a past day', () => {

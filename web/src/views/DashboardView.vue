@@ -78,7 +78,13 @@ import {
   toDateOnlyString,
   todayDateOnlyString,
 } from '@/lib/localDate'
-import { apiClient, connectionErrorMessage, extractValidationMessage } from '@/lib/api'
+import {
+  apiClient,
+  connectionErrorMessage,
+  extractValidationMessage,
+  requestErrorMessage,
+} from '@/lib/api'
+import { shrinkPhoto } from '@/lib/shrinkPhoto'
 import {
   entryCategory,
   entryDiaperSizeLabel,
@@ -957,7 +963,6 @@ async function onFinishFeed(feed: Feed) {
       type: feed.type,
       side: feed.side ?? undefined,
       milk_type: feed.milk_type ?? undefined,
-      amount_ml: feed.amount_ml ?? undefined,
       started_at: feed.started_at,
       ended_at: new Date(endedAtMs).toISOString(),
     })
@@ -1500,6 +1505,8 @@ const savingBabySettings = ref(false)
 const confirmingLeave = ref(false)
 const leaving = ref(false)
 const leaveError = ref<string | null>(null)
+// Solo entonces se ofrece borrar el bebé: no por un fallo de conexión al salir.
+const isSoleCaregiver = ref(false)
 const deletingBaby = ref(false)
 const deleteBabyError = ref<string | null>(null)
 
@@ -1755,8 +1762,8 @@ async function onSaveBabySettings() {
     }
     closeSheet()
     toast.show(t('dashboard.babySettings.toastSaved'))
-  } catch {
-    toast.show(t('dashboard.saveError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('dashboard.saveError')), 'error')
   } finally {
     savingBabySettings.value = false
   }
@@ -1765,6 +1772,7 @@ async function onSaveBabySettings() {
 async function onLeaveBaby() {
   leaving.value = true
   leaveError.value = null
+  isSoleCaregiver.value = false
 
   try {
     await babies.leave()
@@ -1772,13 +1780,13 @@ async function onLeaveBaby() {
     confirmingLeave.value = false
     toast.show(t('dashboard.babySettings.toastLeft'))
     if (babies.current) void loadCurrentBaby()
-  } catch {
-    // The only real-world reason this fails is being the sole remaining
-    // caregiver (422) - one fixed message covers it, same "no per-field
-    // backend errors" convention as the rest of this app. The template
-    // offers onDeleteBaby right below this error as the way out for
-    // exactly this case.
-    leaveError.value = t('dashboard.babySettings.leaveError')
+  } catch (error) {
+    // 422: es la única persona que lo cuida. La plantilla ofrece entonces, justo debajo
+    // del error, borrar el bebé (onDeleteBaby) como salida.
+    isSoleCaregiver.value = (error as { response?: { status?: number } }).response?.status === 422
+    leaveError.value = isSoleCaregiver.value
+      ? t('dashboard.babySettings.leaveError')
+      : requestErrorMessage(error, t('dashboard.saveError'))
   } finally {
     leaving.value = false
   }
@@ -1805,8 +1813,8 @@ async function onDeleteBaby() {
     confirmingLeave.value = false
     toast.show(t('dashboard.babySettings.toastDeleted'))
     if (babies.current) void loadCurrentBaby()
-  } catch {
-    deleteBabyError.value = t('dashboard.babySettings.deleteBabyError')
+  } catch (error) {
+    deleteBabyError.value = requestErrorMessage(error, t('dashboard.babySettings.deleteBabyError'))
   } finally {
     deletingBaby.value = false
   }
@@ -1850,15 +1858,15 @@ async function onSubmitGrowth() {
   growthError.value = null
 
   try {
+    // null y no undefined: al editar, un campo borrado tiene que llegar vacío al servidor
+    // (undefined no viaja, y se quedaba el valor de antes).
     const payload = {
       measured_at: growthMeasuredAt.value,
-      weight_grams: growthWeightKg.value
-        ? Math.round(Number(growthWeightKg.value) * 1000)
-        : undefined,
-      height_cm: growthHeightCm.value ? Number(growthHeightCm.value) : undefined,
+      weight_grams: growthWeightKg.value ? Math.round(Number(growthWeightKg.value) * 1000) : null,
+      height_cm: growthHeightCm.value ? Number(growthHeightCm.value) : null,
       head_circumference_cm: growthHeadCircumferenceCm.value
         ? Number(growthHeadCircumferenceCm.value)
-        : undefined,
+        : null,
     }
 
     if (editingGrowthId.value) {
@@ -1870,7 +1878,7 @@ async function onSubmitGrowth() {
     }
     closeSheet()
   } catch (error) {
-    growthError.value = extractValidationMessage(error) ?? t('dashboard.growthForm.error')
+    growthError.value = requestErrorMessage(error, t('dashboard.growthForm.error'))
   } finally {
     savingGrowth.value = false
   }
@@ -1973,13 +1981,14 @@ async function onSubmitMilestone() {
   savingMilestone.value = true
 
   try {
+    const photo = milestonePhoto.value && (await shrinkPhoto(milestonePhoto.value))
     if (editingMilestoneId.value) {
       await babies.updateMilestone(editingMilestoneId.value, {
         achieved_at: milestoneAchievedAt.value,
         category: milestoneCategory.value,
         title: milestoneTitle.value,
         description: milestoneDescription.value || undefined,
-        photo: milestonePhoto.value,
+        photo,
         removePhoto: milestoneRemovePhoto.value,
       })
       toast.show(t('dashboard.milestoneForm.toastUpdated'))
@@ -1989,7 +1998,7 @@ async function onSubmitMilestone() {
         category: milestoneCategory.value,
         title: milestoneTitle.value,
         description: milestoneDescription.value || undefined,
-        photo: milestonePhoto.value,
+        photo,
       })
       toast.show(t('dashboard.milestoneForm.toastCreated'))
     }
@@ -3630,7 +3639,7 @@ const sleepPredictionDue = computed(() => {
                     }}
                   </button>
                 </div>
-                <template v-if="leaveError">
+                <template v-if="isSoleCaregiver">
                   <p class="text-sm text-text-muted">
                     {{ t('dashboard.babySettings.deleteBabyPrompt') }}
                   </p>

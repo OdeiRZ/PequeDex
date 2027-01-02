@@ -1,4 +1,4 @@
-import type { TimelineEntry } from '@/stores/babies'
+import type { Contraction, TimelineEntry } from '@/stores/babies'
 
 // Registro sin conexión: si al crear una toma, un sueño, un pañal o una
 // temperatura no hay red, el registro se guarda en esta cola (en el
@@ -9,10 +9,11 @@ import type { TimelineEntry } from '@/stores/babies'
 // Además de crear, se puede "Finalizar" sin conexión un sueño o una toma
 // ya guardados (QueuedUpdate): se reenvía como PUT al volver la red.
 // Editar y borrar tomas, sueños, pañales y temperaturas también es "local
-// primero" (ver QueuedUpdate). Las opciones de la cuenta, los ajustes del bebé y las
+// primero" (ver QueuedUpdate), y también las contracciones, que se cronometran
+// justo donde peor cobertura suele haber. Las opciones de la cuenta, los ajustes del bebé y las
 // ediciones de crecimiento, vacunas y vitamina D van en otra cola (lib/pendingWrites.ts).
 
-export type QueuedLogType = 'feed' | 'sleep' | 'diaper_change' | 'temperature'
+export type QueuedLogType = 'feed' | 'sleep' | 'diaper_change' | 'temperature' | 'contraction'
 
 export interface QueuedLog {
   clientUuid: string
@@ -65,6 +66,7 @@ const ENDPOINTS: Record<QueuedLogType, string> = {
   sleep: 'sleeps',
   diaper_change: 'diaper-changes',
   temperature: 'temperatures',
+  contraction: 'contractions',
 }
 
 export function endpointFor(log: Pick<QueuedLog, 'babyId' | 'type'>): string {
@@ -191,15 +193,18 @@ export function isNetworkError(error: unknown): boolean {
 
 /** Un fallo que NO es un rechazo del servidor sobre el contenido: sin red, petición
  * cortada, sesión caducada (401), tiempo agotado (408), límite de peticiones (429) o un
- * error del servidor (5xx, a menudo pasajero). El registro se conserva en la cola y se
- * reenvía; solo un 4xx de validación (400, 404, 409, 410, 413, 422...) lo descarta. */
+ * error del servidor (5xx, a menudo pasajero). Tampoco un 403 o 404 que no viene de la
+ * API: la plataforma contesta así, en HTML o texto, mientras el servicio no está
+ * disponible. El registro se conserva en la cola y se reenvía; solo un 4xx de la propia
+ * API (400, 404, 409, 410, 413, 422...) lo descarta. */
 export function isRetryableError(error: unknown): boolean {
   if (isNetworkError(error) || (error as { code?: string } | null)?.code === 'ERR_CANCELED')
     return true
-  const status = (error as { response?: { status?: number } } | null)?.response?.status
-  return (
-    status !== undefined && (status === 401 || status === 408 || status === 429 || status >= 500)
-  )
+  const response = (error as { response?: { status?: number; data?: unknown } } | null)?.response
+  const status = response?.status
+  if (status === undefined) return false
+  if (status === 403 || status === 404) return typeof response?.data === 'string'
+  return status === 401 || status === 408 || status === 429 || status >= 500
 }
 
 /** La entrada provisional de la línea temporal para un registro en cola,
@@ -273,7 +278,7 @@ export function withPendingEntries(
   queue: QueuedLog[],
   babyId: number,
 ): TimelineEntry[] {
-  const mine = queue.filter((log) => log.babyId === babyId)
+  const mine = queue.filter((log) => log.babyId === babyId && log.type !== 'contraction')
   if (mine.length === 0) return timeline
 
   const queued = new Set(mine.map((log) => log.clientUuid))
@@ -284,5 +289,26 @@ export function withPendingEntries(
   const pending = mine.filter((log) => !log.discarded).map(pendingEntry)
   return [...confirmed, ...pending].sort(
     (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime(),
+  )
+}
+
+/** Lo mismo para la lista de contracciones, que va aparte de la línea temporal. Se puede
+ * aplicar sobre una lista que ya las lleve: las que salieron de la cola se quitan. */
+export function withPendingContractions(
+  contractions: Contraction[],
+  queue: QueuedLog[],
+  updates: QueuedUpdate[],
+  babyId: number,
+): Contraction[] {
+  const mine = queue.filter((log) => log.babyId === babyId && log.type === 'contraction')
+  const queued = new Set(mine.map((log) => log.clientUuid))
+  const saved = withPendingChanges(contractions, updates, babyId, 'contraction').filter(
+    (contraction) => contraction.id > 0 && !queued.has(contraction.client_uuid ?? ''),
+  )
+  const pending = mine
+    .filter((log) => !log.discarded)
+    .map((log) => ({ id: log.tempId, baby_id: log.babyId, user_id: null, ...log.payload }))
+  return [...saved, ...(pending as Contraction[])].sort(
+    (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime(),
   )
 }

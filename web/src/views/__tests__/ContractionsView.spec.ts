@@ -1,0 +1,74 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import ContractionsView from '@/views/ContractionsView.vue'
+import { useBabiesStore, type Baby } from '@/stores/babies'
+import { i18n } from '@/i18n'
+import { apiClient } from '@/lib/api'
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  }
+})
+
+const noNetwork = { isAxiosError: true, code: 'ERR_NETWORK' }
+
+describe('ContractionsView', () => {
+  let wrapper: VueWrapper | null = null
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.resetAllMocks()
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'es'
+    useBabiesStore().current = { id: 1, name: 'Ana', water_broke_at: null } as Baby
+  })
+
+  afterEach(() => wrapper?.unmount())
+
+  async function mountView() {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', name: 'dashboard', component: { template: '<div />' } }],
+    })
+    wrapper = mount(ContractionsView, {
+      global: { plugins: [router, i18n], directives: { press: {} }, stubs: { teleport: true } },
+    })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('times a contraction without a connection, and says the saved ones are missing', async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(noNetwork)
+    vi.mocked(apiClient.post).mockRejectedValue(noNetwork)
+    const view = await mountView()
+
+    expect(view.get('[role="alert"]').text()).toContain('Puedes seguir cronometrando')
+    expect(view.text()).not.toContain('Todavía no hay contracciones')
+
+    await view.get('.timer-btn').trigger('click')
+    await flushPromises()
+    expect(view.get('.timer-btn').classes()).toContain('is-running')
+
+    await view.get('.timer-btn').trigger('click')
+    await flushPromises()
+    expect(view.get('.timer-btn').classes()).not.toContain('is-running')
+    expect(useBabiesStore().offlineQueue).toHaveLength(1)
+  })
+
+  it('loads the saved ones as soon as the connection is back', async () => {
+    vi.mocked(apiClient.get).mockRejectedValueOnce(noNetwork)
+    const view = await mountView()
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { data: [] } })
+
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    expect(view.text()).toContain('Todavía no hay contracciones')
+  })
+})

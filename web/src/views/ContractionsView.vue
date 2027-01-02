@@ -15,7 +15,7 @@ import {
   toUtcIso,
 } from '@/lib/datetimeInput'
 import { LONG_GAP_MINUTES, summarizeRecentContractions } from '@/lib/contractionStats'
-import { extractValidationMessage } from '@/lib/api'
+import { requestErrorMessage } from '@/lib/api'
 
 const babies = useBabiesStore()
 const toast = useToastStore()
@@ -25,6 +25,8 @@ const { t, locale } = useI18n()
 const dateLocale = computed(() => (locale.value === 'es' ? 'es-ES' : 'en-GB'))
 
 const loading = ref(true)
+// La lista no se pudo leer. Con el bebé ya conocido no bloquea nada: se puede cronometrar
+// igual (va a la cola), y se vuelve a pedir en cuanto hay conexión.
 const loadError = ref(false)
 
 async function loadContractions() {
@@ -46,6 +48,12 @@ async function loadContractions() {
 }
 
 onMounted(loadContractions)
+
+function onOnline() {
+  if (loadError.value) void loadContractions()
+}
+onMounted(() => window.addEventListener('online', onOnline))
+onUnmounted(() => window.removeEventListener('online', onOnline))
 
 // A single shared clock, not one setInterval per running row - both the
 // big timer button and ContractionTimeline's live duration read off the
@@ -130,17 +138,16 @@ async function onToggleTimer() {
   togglingTimer.value = true
 
   try {
-    if (activeContraction.value) {
-      await babies.updateContraction(activeContraction.value.id, {
-        started_at: activeContraction.value.started_at,
-        ended_at: new Date().toISOString(),
-        intensity: activeContraction.value.intensity,
-      })
-    } else {
-      await babies.startContraction()
-    }
-  } catch {
-    toast.show(t('contractions.toastError'), 'error')
+    const result = activeContraction.value
+      ? await babies.updateContraction(activeContraction.value.id, {
+          started_at: activeContraction.value.started_at,
+          ended_at: new Date().toISOString(),
+          intensity: activeContraction.value.intensity,
+        })
+      : await babies.startContraction()
+    if (result === 'queued') toast.show(t('offline.queued'))
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('contractions.toastError')), 'error')
   } finally {
     togglingTimer.value = false
   }
@@ -189,6 +196,11 @@ const intensityOptions = computed(() => [
 function openEditSheet(id: number) {
   const contraction = babies.contractions.find((c) => c.id === id)
   if (!contraction) return
+  // Sin id del servidor todavía, como en la línea temporal.
+  if (contraction.id < 0) {
+    toast.show(t('offline.pendingNoEdit'))
+    return
+  }
 
   editingId.value = contraction.id
   editStartedAt.value = toLocalInputValueWithSeconds(contraction.started_at)
@@ -202,15 +214,15 @@ async function onSaveEdit() {
 
   savingEdit.value = true
   try {
-    await babies.updateContraction(editingId.value, {
+    const result = await babies.updateContraction(editingId.value, {
       started_at: toUtcIso(editStartedAt.value),
       ended_at: editEndedAt.value ? toUtcIso(editEndedAt.value) : null,
       intensity: editIntensity.value,
     })
-    toast.show(t('contractions.toastUpdated'))
+    toast.show(result === 'queued' ? t('offline.queued') : t('contractions.toastUpdated'))
     closeSheet()
   } catch (error) {
-    toast.show(extractValidationMessage(error) ?? t('contractions.toastError'), 'error')
+    toast.show(requestErrorMessage(error, t('contractions.toastError')), 'error')
   } finally {
     savingEdit.value = false
   }
@@ -226,8 +238,8 @@ async function onDeleteEdit() {
     await babies.deleteContraction(editingId.value)
     toast.show(t('contractions.toastDeleted'))
     closeSheet()
-  } catch {
-    toast.show(t('contractions.toastError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('contractions.toastError')), 'error')
   } finally {
     deletingEdit.value = false
   }
@@ -257,7 +269,7 @@ async function onConfirmBreak(confirmed: boolean) {
     await babies.updateBaby({ water_broke_at: new Date().toISOString() })
     activeSheet.value = 'hospitalAlert'
   } catch (error) {
-    toast.show(extractValidationMessage(error) ?? t('contractions.toastError'), 'error')
+    toast.show(requestErrorMessage(error, t('contractions.toastError')), 'error')
     closeSheet()
   } finally {
     confirmingBreak.value = false
@@ -284,7 +296,7 @@ async function onSaveBreak() {
     toast.show(t('contractions.toastUpdated'))
     closeSheet()
   } catch (error) {
-    toast.show(extractValidationMessage(error) ?? t('contractions.toastError'), 'error')
+    toast.show(requestErrorMessage(error, t('contractions.toastError')), 'error')
   } finally {
     savingBreak.value = false
   }
@@ -296,8 +308,8 @@ async function onResetBreak() {
     await babies.updateBaby({ water_broke_at: null })
     toast.show(t('contractions.toastReset'))
     closeSheet()
-  } catch {
-    toast.show(t('contractions.toastError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('contractions.toastError')), 'error')
   } finally {
     savingBreak.value = false
   }
@@ -321,8 +333,8 @@ async function onDeleteAllContractions() {
     await babies.deleteAllContractions()
     confirmingDeleteAll.value = false
     toast.show(t('contractions.toastAllDeleted'))
-  } catch {
-    deleteAllError.value = t('contractions.deleteAllError')
+  } catch (error) {
+    deleteAllError.value = requestErrorMessage(error, t('contractions.deleteAllError'))
   } finally {
     deletingAll.value = false
   }
@@ -364,8 +376,8 @@ async function onExportPdf() {
     justExportedTimer = setTimeout(() => {
       justExported.value = false
     }, 1400)
-  } catch {
-    toast.show(t('contractions.exportError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('contractions.exportError')), 'error')
   } finally {
     exporting.value = false
   }
@@ -431,12 +443,15 @@ async function onExportPdf() {
       </button>
     </div>
 
-    <div v-if="loading" class="flex flex-1 items-center justify-center text-text-muted">
+    <div
+      v-if="loading && !babies.current"
+      class="flex flex-1 items-center justify-center text-text-muted"
+    >
       {{ t('common.loading') }}
     </div>
 
     <div
-      v-else-if="loadError"
+      v-else-if="loadError && !babies.current"
       class="flex flex-1 flex-col items-center justify-center gap-3 text-center"
     >
       <p role="alert" class="text-sm font-medium text-danger">{{ t('common.loadError') }}</p>
@@ -446,6 +461,13 @@ async function onExportPdf() {
     </div>
 
     <template v-else>
+      <div v-if="loadError" role="alert" class="card flex items-center gap-3 p-4 text-sm">
+        <p class="flex-1">{{ t('contractions.listNotLoaded') }}</p>
+        <button type="button" class="font-semibold text-brand-text" @click="loadContractions">
+          {{ t('common.retry') }}
+        </button>
+      </div>
+
       <div class="card grid grid-cols-3 divide-x divide-border p-5">
         <div class="flex flex-col items-center text-center">
           <div
@@ -489,10 +511,10 @@ async function onExportPdf() {
         @edit="openEditSheet"
       />
       <p
-        v-else
+        v-else-if="!loadError"
         class="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-text-muted"
       >
-        {{ t('contractions.empty') }}
+        {{ loading ? t('common.loading') : t('contractions.empty') }}
       </p>
 
       <div v-if="babies.contractions.length > 0" class="mt-2 flex flex-col gap-3">
@@ -539,7 +561,7 @@ async function onExportPdf() {
          technique as BottomSheet.vue, so a `fixed` position isn't at the
          mercy of some ancestor's `transform` turning it into a
          containing block. -->
-    <Teleport v-if="!loading && !loadError" to="body">
+    <Teleport v-if="babies.current" to="body">
       <div
         class="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-md border-t border-border bg-bg/95 px-4 pt-3 backdrop-blur"
         style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom))"

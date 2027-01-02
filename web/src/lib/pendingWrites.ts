@@ -5,13 +5,14 @@
 // tomas, sueños y pañales (lib/offlineQueue.ts), pero más simple: ninguno crea
 // nada nuevo, así que no hace falta un identificador para no duplicar.
 //
-// Uno por `key`: si se cambia dos veces lo mismo sin conexión (p. ej. un
-// interruptor), solo importa el último valor, y es el que se envía.
+// Si se cambia dos veces lo mismo sin conexión (p. ej. un interruptor), solo importa el
+// último valor, y es el que se envía. Dos cambios sobre la misma cosa pero en campos
+// distintos (el nombre del bebé y luego su fecha) se conservan los dos.
 
 export interface PendingWrite {
   /** Único por escritura: distingue dos cambios seguidos sobre la misma `key`. */
   id: string
-  /** Qué se está cambiando ("user:/user/alerts", "growth:12"...): el último gana. */
+  /** Qué se está cambiando ("user:/user/alerts", "growth:12"...). */
   key: string
   method: 'put' | 'delete'
   url: string
@@ -52,7 +53,15 @@ export function saveWrites(
   }
 }
 
-/** La lista con `write` en lugar de lo que hubiera con su misma `key`. */
+/** ¿Deja `next` sin efecto a `previous`? Sí si es de lo mismo y cambia todos sus campos. */
+function supersedes(next: PendingWrite, previous: PendingWrite): boolean {
+  if (next.key !== previous.key) return false
+  if (next.method === 'delete') return true
+  const fields = Object.keys((next.body ?? {}) as object)
+  return Object.keys((previous.body ?? {}) as object).every((field) => fields.includes(field))
+}
+
+/** La lista con `write` al final, sin lo anterior que este cambio deja sin efecto. */
 export function upsertWrite(list: PendingWrite[], write: PendingWrite): PendingWrite[] {
-  return [...list.filter((existing) => existing.key !== write.key), write]
+  return [...list.filter((existing) => !supersedes(write, existing)), write]
 }

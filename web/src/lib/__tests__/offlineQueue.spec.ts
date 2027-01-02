@@ -116,3 +116,17 @@ describe('isRetryableError', () => {
     expect(isRetryableError({ code: 'ERR_CANCELED' })).toBe(true)
   })
 })
+
+describe('a refusal that does not come from the API', () => {
+  const answer = (status: number, data: unknown) => ({
+    isAxiosError: true,
+    response: { status, data },
+  })
+
+  it('is kept for later: the platform answers so while the service is down', () => {
+    expect(isRetryableError(answer(404, 'Not Found'))).toBe(true)
+    expect(isRetryableError(answer(403, '<html>Forbidden</html>'))).toBe(true)
+    expect(isRetryableError(answer(404, { message: 'No existe' }))).toBe(false)
+    expect(isRetryableError(answer(403, { message: 'No autorizado' }))).toBe(false)
+  })
+})

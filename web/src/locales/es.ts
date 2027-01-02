@@ -108,6 +108,8 @@ export default {
     stop: 'Detener',
     sinceLast: 'Desde la última: {time}',
     empty: 'Todavía no hay contracciones registradas.',
+    listNotLoaded:
+      'No se han podido cargar las contracciones ya guardadas. Puedes seguir cronometrando: lo nuevo se guarda en el móvil y se envía al volver la conexión.',
     interval: 'Intervalo: {interval}',
     longGap: '> {min} min',
     export: 'Exportar PDF',

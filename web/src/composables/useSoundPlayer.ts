@@ -59,7 +59,11 @@ function loadLast(): StoredSelection | null {
 }
 
 function storeLast(category: SoundCategory, duration: DurationOption): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ category, duration }))
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ category, duration }))
+  } catch {
+    // Sin almacenamiento (o lleno) solo se pierde el recordarlo: el sonido sigue.
+  }
 }
 
 // Estado a nivel de módulo (singleton real, no un ref nuevo por llamada,

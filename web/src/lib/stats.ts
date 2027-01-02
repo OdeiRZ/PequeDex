@@ -153,14 +153,13 @@ function localDayKey(date: Date): string {
 // per 24h rolling window - the span is inclusive of both the first and
 // last day an entry fell on (`+ 1`), so a single day's worth of
 // entries reads as "N that day", not "N per 0 days" (division by
-// zero). Not requested explicitly, but "cuántas tomas/pañales al día"
+// zero). Calendar days, not elapsed 24h blocks: de las 22:00 del lunes a las 8:00 del
+// miércoles son tres días, no dos. Not requested explicitly, but "cuántas tomas/pañales al día"
 // is the natural follow-up question once "cada cuánto" (the gap) is
 // already on screen - same underlying data, no extra fetch.
 function daysSpanned(timestamps: string[]): number {
-  const times = timestamps.map((t) => new Date(t).getTime())
-  const minMs = Math.min(...times)
-  const maxMs = Math.max(...times)
-  return Math.floor((maxMs - minMs) / 86_400_000) + 1
+  const sorted = timestamps.map((t) => new Date(t).getTime()).sort((a, b) => a - b)
+  return daysBetween(new Date(sorted[0]!), new Date(sorted[sorted.length - 1]!)) + 1
 }
 
 function averagePerDay(timestamps: string[]): number | null {
@@ -894,17 +893,16 @@ export function summarizeWeekComparison(
   trend: WeeklyTrendPoint[],
   now: Date = new Date(),
 ): WeekComparison | null {
-  const complete = trend.filter((w) => {
-    const sunday = new Date(`${w.weekStart}T00:00:00`)
-    sunday.setDate(sunday.getDate() + 6)
-    sunday.setHours(23, 59, 59, 999)
-    return sunday.getTime() < now.getTime()
-  })
-
-  if (complete.length < 2) return null
-
-  const current = complete[complete.length - 1] as WeeklyTrendPoint
-  const previous = complete[complete.length - 2] as WeeklyTrendPoint
+  // Las dos últimas del calendario, no las dos últimas CON datos: tras unas vacaciones sin
+  // apuntar nada se comparaba una semana con otra de hacía un mes.
+  const weekStartingDaysAgo = (days: number) => {
+    const monday = mondayOf(now)
+    monday.setDate(monday.getDate() - days)
+    return trend.find((week) => week.weekStart === toDateOnlyString(monday))
+  }
+  const current = weekStartingDaysAgo(7)
+  const previous = weekStartingDaysAgo(14)
+  if (!current || !previous) return null
 
   return {
     weekStart: current.weekStart,

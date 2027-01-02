@@ -9,7 +9,7 @@ import { useAuthStore } from '@/stores/auth'
 // tokens sidestep that at the cost of being readable by any script on the
 // page (XSS risk) - an accepted tradeoff for a portfolio project with no
 // sensitive financial/health data, revisited if that ever changes.
-const TOKEN_STORAGE_KEY = 'pequedex_token'
+export const TOKEN_STORAGE_KEY = 'pequedex_token'
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY)
@@ -19,8 +19,14 @@ export function storeToken(token: string): void {
   localStorage.setItem(TOKEN_STORAGE_KEY, token)
 }
 
+let sessionRequests = new AbortController()
+
+/** Además de olvidar el token, cancela lo que siga en camino: una respuesta que llega
+ * después de cerrar la sesión volvía a llenar los stores con los datos de esa cuenta. */
 export function clearStoredToken(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY)
+  sessionRequests.abort()
+  sessionRequests = new AbortController()
 }
 
 // Axios has no default timeout (waits forever) - reported live: leaving a
@@ -43,6 +49,8 @@ export const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
+  config.signal ??= sessionRequests.signal
+
   const token = getStoredToken()
 
   if (token) {
@@ -62,11 +70,19 @@ apiClient.interceptors.request.use((config) => {
 // stayed in place and every subsequent request kept 401ing silently, with
 // no indication the user needed to log in again. Only reacts when a token
 // was actually attached (guards login/register's own failures, which are
-// 422s anyway, from ever going through this path).
+// 422s anyway, from ever going through this path), and only when it is the
+// token still in use: el 401 tardío de una sesión ya cerrada no echa a quien
+// acaba de entrar.
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401 && getStoredToken() !== null) {
+    const token = getStoredToken()
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 401 &&
+      token !== null &&
+      error.config?.headers.Authorization === `Bearer ${token}`
+    ) {
       useAuthStore().clearSession()
       router.push({ name: 'login' })
     }

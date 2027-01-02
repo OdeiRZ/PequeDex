@@ -71,7 +71,8 @@ export const usePendingWritesStore = defineStore('pendingWrites', {
       awaiting.add(write.id)
       const wait = timer(COMMIT_GRACE_MS)
       try {
-        await Promise.race([this.flush(transport), wait.done])
+        void this.flush(transport)
+        await Promise.race([inFlight, wait.done])
       } finally {
         wait.cancel()
         awaiting.delete(write.id)
@@ -86,9 +87,11 @@ export const usePendingWritesStore = defineStore('pendingWrites', {
     },
 
     /** Envía lo pendiente, de una en una y en orden. Para en el primer fallo
-     * de red (lo demás sigue en cola); lo que el servidor rechaza se descarta. */
+     * de red (lo demás sigue en cola); lo que el servidor rechaza se descarta. Si ya
+     * hay un envío en curso espera a ese y devuelve 0: los cuenta quien lo empezó, o
+     * el aviso de "enviado" salía dos veces. */
     flush(transport: WriteTransport): Promise<{ sent: number; rejected: number }> {
-      if (inFlight) return inFlight
+      if (inFlight) return inFlight.then(() => ({ sent: 0, rejected: 0 }))
       if (this.items.length === 0) return Promise.resolve({ sent: 0, rejected: 0 })
 
       inFlight = this.run(transport).finally(() => {
@@ -107,6 +110,8 @@ export const usePendingWritesStore = defineStore('pendingWrites', {
         if (batch.length === 0) break
 
         for (const write of batch) {
+          // Ya no está en la cola: otro cambio lo sustituyó, o se cerró la sesión.
+          if (!this.items.some((item) => item.id === write.id)) continue
           try {
             const config = { timeout: REQUEST_TIMEOUT_MS }
             if (write.method === 'delete') await transport.delete(write.url, config)
@@ -124,6 +129,11 @@ export const usePendingWritesStore = defineStore('pendingWrites', {
       }
 
       return { sent, rejected }
+    },
+
+    /** Otra pestaña ha cambiado la cola guardada en el móvil. */
+    reload() {
+      this.items = loadWrites()
     },
 
     clear() {

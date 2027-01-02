@@ -1158,9 +1158,14 @@ describe('useBabiesStore', () => {
 
     const result = await store.startContraction()
 
-    expect(result).toEqual(started)
+    expect(result).toBe('saved')
     expect(store.contractions).toEqual([started])
-    expect(apiClient.post).toHaveBeenCalledWith('/babies/1/contractions')
+    // La hora de inicio la pone el móvil, como la de fin.
+    expect(apiClient.post).toHaveBeenLastCalledWith(
+      '/babies/1/contractions',
+      expect.objectContaining({ started_at: expect.any(String), client_uuid: expect.any(String) }),
+      expect.anything(),
+    )
   })
 
   it('updates a contraction in place (used both to stop it and to edit it)', async () => {
@@ -1195,11 +1200,11 @@ describe('useBabiesStore', () => {
     })
 
     expect(store.contractions).toEqual([stopped])
-    expect(apiClient.put).toHaveBeenCalledWith('/babies/1/contractions/1', {
-      started_at: '2026-09-16T15:13:00Z',
-      ended_at: '2026-09-16T15:13:33Z',
-      intensity: 1,
-    })
+    expect(apiClient.put).toHaveBeenCalledWith(
+      '/babies/1/contractions/1',
+      { started_at: '2026-09-16T15:13:00Z', ended_at: '2026-09-16T15:13:33Z', intensity: 1 },
+      expect.anything(),
+    )
   })
 
   it('deletes a contraction locally after the request succeeds', async () => {
@@ -1221,7 +1226,7 @@ describe('useBabiesStore', () => {
     await store.deleteContraction(1)
 
     expect(store.contractions).toEqual([])
-    expect(apiClient.delete).toHaveBeenCalledWith('/babies/1/contractions/1')
+    expect(apiClient.delete).toHaveBeenCalledWith('/babies/1/contractions/1', expect.anything())
   })
 
   it('deletes every contraction locally after the bulk request succeeds', async () => {

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import type { AxiosRequestConfig } from 'axios'
 import { apiClient, getStoredToken } from '@/lib/api'
 import { getStoredActiveBabyId, storeActiveBabyId } from '@/lib/activeBaby'
 import type { StatsExportPayload } from '@/lib/stats'
@@ -21,13 +22,14 @@ import {
   withPendingEntries,
   withPendingUpdates,
   withPendingChanges,
+  withPendingContractions,
   type QueuedLog,
   type QueuedLogType,
   type QueuedUpdate,
 } from '@/lib/offlineQueue'
 
-// REGISTRO LOCAL PRIMERO. Altas, "Finalizar" y borrados de tomas, sueños, pañales
-// y temperaturas se guardan en el propio móvil (la cola de lib/offlineQueue.ts) y
+// REGISTRO LOCAL PRIMERO. Altas, "Finalizar" y borrados de tomas, sueños, pañales,
+// temperaturas y contracciones se guardan en el propio móvil (la cola de lib/offlineQueue.ts) y
 // se ven en la pantalla AL INSTANTE; el envío al servidor va por detrás. Antes se
 // intentaba primero la red (con 7 s de espera): con wifi sin internet, datos sin
 // cobertura o la API de Render despertando, la pantalla se quedaba ~7 s con el
@@ -82,6 +84,17 @@ const timelineRequests = new WeakMap<object, TimelineRequest>()
 // servidor guardara el último envío y, al aplicarla, haría desaparecer ese
 // registro unos segundos: se vuelve a pedir la lista completa en cuanto llega.
 let queueDrainEpoch = 0
+
+/** El mismo cambio, no otro posterior sobre el mismo registro (ese tiene otro `queuedAt`,
+ * o es un borrado hecho en el mismo milisegundo). */
+function isSameUpdate(a: QueuedUpdate, b: QueuedUpdate): boolean {
+  return (
+    a.type === b.type &&
+    a.targetId === b.targetId &&
+    a.queuedAt === b.queuedAt &&
+    a.action === b.action
+  )
+}
 
 /** `store` es el propio objeto del store (`this` en las acciones): único por instancia de Pinia. */
 function flushStateOf(store: object): FlushState {
@@ -362,6 +375,8 @@ export interface Contraction {
   started_at: string
   ended_at: string | null
   intensity: 0 | 1 | 2
+  /** El de la cola sin conexión, si se apuntó así (ver lib/offlineQueue.ts). */
+  client_uuid?: string | null
 }
 
 /** `pending`: el `client_uuid` de un registro creado sin conexión que
@@ -455,6 +470,8 @@ interface BabiesState {
    * N overall", live-polled while the dashboard is open) so browsing to
    * a previous day doesn't fight with that poll overwriting it. */
   dayTimeline: TimelineEntry[]
+  /** El último día pedido para `dayTimeline`, por si hay que volver a leerlo. */
+  dayTimelineDate: string | null
   growthMeasurements: GrowthMeasurement[]
   /** Curvas de percentiles de la OMS para el sexo del bebé actual (las
    * bandas de las gráficas de Crecimiento). `null` sin sexo/fecha de
@@ -604,6 +621,8 @@ export interface BabiesSnapshotData {
   vaccinations: Vaccination[]
   vaccinationTemplate: VaccinationTemplateInfo | null
   checkups: Checkup[]
+  /** Ausente en las fotos guardadas antes de poder apuntarlas sin conexión. */
+  contractions?: Contraction[]
   /** Ausente en las fotos guardadas antes de existir el bootstrap condicional. */
   bootstrapEtag?: string | null
 }
@@ -648,6 +667,7 @@ function hydratedState(): Partial<BabiesState> {
       current.id,
       'diaper_change',
     ),
+    contractions: withPendingContractions(data.contractions ?? [], queue, updates, current.id),
     babies: snapshot.babies,
     current,
     hydratedFromSnapshot: true,
@@ -660,6 +680,7 @@ export const useBabiesStore = defineStore('babies', {
     babies: [],
     timeline: [],
     dayTimeline: [],
+    dayTimelineDate: null,
     growthMeasurements: [],
     growthReference: null,
     milestones: [],
@@ -706,8 +727,25 @@ export const useBabiesStore = defineStore('babies', {
         vaccinations: this.vaccinations,
         vaccinationTemplate: this.vaccinationTemplate,
         checkups: this.checkups,
+        contractions: this.contractions,
         bootstrapEtag: this.bootstrapEtag,
       }
+    },
+
+    /** GET de algo del bebé actual (`path` cuelga de /babies/{id}). Devuelve null si no
+     * hay bebé o si, mientras llegaba, se cambió a otro: los datos de uno no pueden
+     * acabar bajo el nombre de otro. */
+    async getForCurrentBaby(
+      path: string,
+      config?: AxiosRequestConfig,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ): Promise<{ babyId: number; data: any } | null> {
+      if (!this.current) return null
+
+      const babyId = this.current.id
+      const url = `/babies/${babyId}/${path}`
+      const { data } = await (config ? apiClient.get(url, config) : apiClient.get(url))
+      return this.current?.id === babyId ? { babyId, data } : null
     },
 
     /** Loads every baby this caregiver has, and picks which one is
@@ -743,12 +781,15 @@ export const useBabiesStore = defineStore('babies', {
 
       this.timeline = baby ? withPendingEntries([], this.offlineQueue, baby.id) : []
       this.dayTimeline = []
+      this.dayTimelineDate = null
       this.growthMeasurements = []
       this.growthReference = null
       this.milestones = []
       this.sleepPrediction = null
       this.feedPrediction = null
-      this.contractions = []
+      this.contractions = baby
+        ? withPendingContractions([], this.offlineQueue, this.offlineUpdates, baby.id)
+        : []
       this.statsSleeps = []
       this.statsFeeds = []
       this.statsDiaperChanges = []
@@ -876,7 +917,16 @@ export const useBabiesStore = defineStore('babies', {
       try {
         return await usePendingWritesStore().commit(change, apiClient)
       } catch (error) {
-        Object.assign(this, before)
+        if (this.current?.id === before.current?.id) {
+          Object.assign(this, before)
+        } else {
+          // Ya se está viendo otro bebé: lo de antes no es suyo. Solo se corrige la lista.
+          this.babies = this.babies.map(
+            (baby) => before.babies.find((previous) => previous.id === baby.id) ?? baby,
+          )
+        }
+        // Lo que siga pendiente de otros cambios no lo ha rechazado nadie.
+        this.reapplyPendingWrites()
         throw error
       }
     },
@@ -936,8 +986,14 @@ export const useBabiesStore = defineStore('babies', {
       }
 
       const { data } = await apiClient.post(`/babies/${this.current.id}/invite-code`)
-      this.current = data.data
-      this.babies = this.babies.map((baby) => (baby.id === data.data.id ? data.data : baby))
+      this.applySavedBaby(data.data)
+    },
+
+    /** El bebé tal como lo devuelve el servidor, con lo que aún no haya subido encima. */
+    applySavedBaby(saved: Baby) {
+      this.babies = this.babies.map((baby) => (baby.id === saved.id ? saved : baby))
+      if (this.current?.id === saved.id) this.current = saved
+      this.reapplyPendingWrites()
     },
 
     async fetchTimeline(force = false) {
@@ -1166,6 +1222,7 @@ export const useBabiesStore = defineStore('babies', {
       // buena. Tampoco si mientras tanto se cambió de bebé.
       const requestId = ++dayTimelineRequestId
       const babyId = this.current.id
+      this.dayTimelineDate = date
       const { data } = await apiClient.get(`/babies/${babyId}/timeline`, {
         params: { date, tz: Intl.DateTimeFormat().resolvedOptions().timeZone },
       })
@@ -1207,10 +1264,33 @@ export const useBabiesStore = defineStore('babies', {
       }
       this.offlineQueue = [...this.offlineQueue, log]
       saveQueue(this.offlineQueue)
-      this.timeline = upsertTimelineEntry(this.timeline, pendingEntry(log))
+      this.showPendingLog(log)
 
       return this.awaitVerdict(`create:${log.clientUuid}`, () =>
         this.offlineQueue.some((l) => l.clientUuid === log.clientUuid),
+      )
+    },
+
+    /** Pinta un registro de la cola. También en el día que se esté repasando: la vista
+     * recorta la lista a ese día, así que uno de otra fecha no estorba. */
+    showPendingLog(log: QueuedLog) {
+      if (log.type === 'contraction') {
+        this.reapplyPendingContractions()
+        return
+      }
+      const others = (e: TimelineEntry) => e.pending !== log.clientUuid
+      this.timeline = upsertTimelineEntry(this.timeline.filter(others), pendingEntry(log))
+      this.dayTimeline = upsertTimelineEntry(this.dayTimeline.filter(others), pendingEntry(log))
+    },
+
+    /** Las contracciones en pantalla, con lo que haya ahora mismo en la cola. */
+    reapplyPendingContractions() {
+      if (!this.current) return
+      this.contractions = withPendingContractions(
+        this.contractions,
+        this.offlineQueue,
+        this.offlineUpdates,
+        this.current.id,
       )
     },
 
@@ -1246,7 +1326,22 @@ export const useBabiesStore = defineStore('babies', {
       }
     },
 
-    applyCreatedLog(type: QueuedLogType, data: TimelineEntry['data']) {
+    /** Pone en pantalla un registro tal como lo ha guardado el servidor: línea temporal
+     * y, para pañales, temperaturas y contracciones, su lista aparte. Si mientras se
+     * enviaba se volvió a cambiar o se borró, manda eso, que aún está en la cola. */
+    applySavedLog(type: QueuedLogType, data: TimelineEntry['data'] | Contraction) {
+      const babyId = this.current!.id
+      const updates = this.offlineUpdates
+      if (type === 'contraction') {
+        this.contractions = upsertByDate(
+          this.contractions,
+          data as Contraction,
+          (c) => c.started_at,
+        )
+        this.reapplyPendingContractions()
+        return
+      }
+
       const at =
         type === 'diaper_change'
           ? (data as DiaperChange).changed_at
@@ -1254,22 +1349,41 @@ export const useBabiesStore = defineStore('babies', {
             ? (data as Temperature).measured_at
             : (data as Feed | Sleep).started_at
       const entry = { type, at, data } as TimelineEntry
-      this.timeline = upsertTimelineEntry(this.timeline, entry)
-      this.dayTimeline = upsertTimelineEntry(this.dayTimeline, entry)
+      const apply = (list: TimelineEntry[]) =>
+        withPendingUpdates(upsertTimelineEntry(list, entry), updates, babyId)
+      this.timeline = apply(this.timeline)
+      this.dayTimeline = apply(this.dayTimeline)
       if (type === 'diaper_change') {
-        this.recentDiaperChanges = upsertByDate(
-          this.recentDiaperChanges,
-          data as DiaperChange,
-          (c) => c.changed_at,
+        this.recentDiaperChanges = withPendingChanges(
+          upsertByDate(this.recentDiaperChanges, data as DiaperChange, (c) => c.changed_at),
+          updates,
+          babyId,
+          type,
         )
       }
       if (type === 'temperature') {
-        this.temperatures = upsertByDate(
-          this.temperatures,
-          data as Temperature,
-          (t) => t.measured_at,
+        this.temperatures = withPendingChanges(
+          upsertByDate(this.temperatures, data as Temperature, (t) => t.measured_at),
+          updates,
+          babyId,
+          type,
         )
       }
+    },
+
+    /** El servidor ha rechazado un cambio que ya se veía hecho: se vuelve a leer lo
+     * guardado. Sin huella, porque allí no ha cambiado nada y un 304 dejaría en
+     * pantalla lo que acaba de rechazar. */
+    reloadAfterRejection(type: QueuedLogType) {
+      const ignore = () => {}
+      if (type === 'contraction') {
+        void this.fetchContractions().catch(ignore)
+        return
+      }
+      this.timelineEtag = null
+      this.bootstrapEtag = null
+      void this.fetchBootstrap().catch(ignore)
+      if (this.dayTimelineDate) void this.fetchDayTimeline(this.dayTimelineDate).catch(ignore)
     },
 
     /** Envía la cola en orden. Para en el primer fallo de red (se
@@ -1347,7 +1461,7 @@ export const useBabiesStore = defineStore('babies', {
             }
             this.carryOverEditsMadeWhileSending(log, sentPayload, data.data?.id)
             this.removeQueued(log.clientUuid)
-            if (this.current?.id === log.babyId) this.applyCreatedLog(log.type, data.data)
+            if (this.current?.id === log.babyId) this.applySavedLog(log.type, data.data)
             sent++
           } catch (error) {
             if (isUnreachable(error)) {
@@ -1365,6 +1479,8 @@ export const useBabiesStore = defineStore('babies', {
 
         // Después de las altas, los cambios sobre registros ya guardados.
         for (const update of updates) {
+          // Ya no está en la cola: otro cambio lo sustituyó, o se cerró la sesión.
+          if (!this.offlineUpdates.some((u) => isSameUpdate(u, update))) continue
           const key = `${update.action === 'delete' ? 'delete' : 'update'}:${update.type}:${update.targetId}`
           try {
             if (update.action === 'delete') {
@@ -1373,7 +1489,7 @@ export const useBabiesStore = defineStore('babies', {
             } else {
               const { data } = await apiClient.put(updateEndpoint(update), update.payload, request)
               this.removeQueuedUpdate(update)
-              if (this.current?.id === update.babyId) this.applySavedUpdate(update.type, data.data)
+              if (this.current?.id === update.babyId) this.applySavedLog(update.type, data.data)
             }
             sent++
           } catch (error) {
@@ -1390,6 +1506,7 @@ export const useBabiesStore = defineStore('babies', {
               sent++
             } else {
               reject(key, error)
+              if (this.current?.id === update.babyId) this.reloadAfterRejection(update.type)
             }
           }
         }
@@ -1405,7 +1522,7 @@ export const useBabiesStore = defineStore('babies', {
      * Igual si se cambió tras un intento sin respuesta: puede que el servidor ya
      * tuviera el alta original, y entonces el reenvío no la actualiza. */
     carryOverEditsMadeWhileSending(log: QueuedLog, sentPayload: string, newId: unknown) {
-      if (log.type !== 'feed' && log.type !== 'sleep') return
+      if (log.type !== 'feed' && log.type !== 'sleep' && log.type !== 'contraction') return
       if (typeof newId !== 'number') return
 
       const latest = this.offlineQueue.find((l) => l.clientUuid === log.clientUuid)
@@ -1450,43 +1567,8 @@ export const useBabiesStore = defineStore('babies', {
      * se conserva para enviarlo después. */
     removeQueuedUpdate(update: QueuedUpdate) {
       queueDrainEpoch++
-      this.offlineUpdates = this.offlineUpdates.filter(
-        (u) =>
-          !(
-            u.type === update.type &&
-            u.targetId === update.targetId &&
-            u.queuedAt === update.queuedAt
-          ),
-      )
+      this.offlineUpdates = this.offlineUpdates.filter((u) => !isSameUpdate(u, update))
       saveUpdates(this.offlineUpdates)
-    },
-
-    /** Pone en pantalla un registro ya guardado (la respuesta del servidor a un
-     * cambio): línea temporal y, para pañales y temperaturas, su lista plana. */
-    applySavedUpdate(type: QueuedLogType, data: Feed | Sleep | DiaperChange | Temperature) {
-      const at =
-        type === 'diaper_change'
-          ? (data as DiaperChange).changed_at
-          : type === 'temperature'
-            ? (data as Temperature).measured_at
-            : (data as Feed | Sleep).started_at
-      const entry = { type, at, data } as TimelineEntry
-      this.timeline = upsertTimelineEntry(this.timeline, entry)
-      this.dayTimeline = upsertTimelineEntry(this.dayTimeline, entry)
-      if (type === 'diaper_change') {
-        this.recentDiaperChanges = upsertByDate(
-          this.recentDiaperChanges,
-          data as DiaperChange,
-          (c) => c.changed_at,
-        )
-      }
-      if (type === 'temperature') {
-        this.temperatures = upsertByDate(
-          this.temperatures,
-          data as Temperature,
-          (t) => t.measured_at,
-        )
-      }
     },
 
     /** Corta las peticiones del envío en curso. Cuando la conexión se recupera
@@ -1545,22 +1627,17 @@ export const useBabiesStore = defineStore('babies', {
       if (type === 'temperature') {
         this.temperatures = withPendingChanges(this.temperatures, [update], update.babyId, type)
       }
+      if (type === 'contraction') this.reapplyPendingContractions()
 
-      try {
-        return await this.awaitVerdict(`update:${type}:${targetId}`, () =>
-          this.offlineUpdates.some(
-            (u) =>
-              u.type === type &&
-              u.targetId === targetId &&
-              u.action !== 'delete' &&
-              u.queuedAt === update.queuedAt,
-          ),
-        )
-      } catch (error) {
-        // El servidor lo rechazó: lo que se enseñaba como acabado no es cierto.
-        void this.fetchTimeline(true).catch(() => {})
-        throw error
-      }
+      return this.awaitVerdict(`update:${type}:${targetId}`, () =>
+        this.offlineUpdates.some(
+          (u) =>
+            u.type === type &&
+            u.targetId === targetId &&
+            u.action !== 'delete' &&
+            u.queuedAt === update.queuedAt,
+        ),
+      )
     },
 
     /** Borra un registro que todavía está en la cola. Si nunca se intentó enviar basta
@@ -1602,6 +1679,19 @@ export const useBabiesStore = defineStore('babies', {
       const keep = (entry: TimelineEntry) => entry.pending !== clientUuid
       this.timeline = this.timeline.filter(keep)
       this.dayTimeline = this.dayTimeline.filter(keep)
+      this.reapplyPendingContractions()
+    },
+
+    /** Otra pestaña ha cambiado la cola guardada en el móvil: se lee de nuevo, o la
+     * siguiente escritura de esta borraría lo que apuntó la otra. */
+    reloadQueues() {
+      this.offlineQueue = loadQueue()
+      this.offlineUpdates = loadUpdates()
+      if (!this.current) return
+      const queued = new Set(this.offlineQueue.map((log) => log.clientUuid))
+      const keep = (entry: TimelineEntry) => !entry.pending || queued.has(entry.pending)
+      this.applyTimeline(this.timeline.filter(keep), this.current.id)
+      this.reapplyPendingContractions()
     },
 
     removeQueued(clientUuid: string) {
@@ -1623,10 +1713,7 @@ export const useBabiesStore = defineStore('babies', {
       }
       this.offlineQueue = this.offlineQueue.map((l) => (l.tempId === tempId ? updated : l))
       saveQueue(this.offlineQueue)
-      this.timeline = upsertTimelineEntry(
-        this.timeline.filter((e) => e.pending !== log.clientUuid),
-        pendingEntry(updated),
-      )
+      this.showPendingLog(updated)
     },
 
     async createFeed(payload: CreateFeedPayload) {
@@ -1654,18 +1741,15 @@ export const useBabiesStore = defineStore('babies', {
     },
 
     async fetchRecentDiaperChanges() {
-      if (!this.current) {
-        return
-      }
-
       const since = new Date(Date.now() - ALERTS_WINDOW_DAYS * 86_400_000).toISOString()
-      const { data } = await apiClient.get(`/babies/${this.current.id}/diaper-changes`, {
+      const response = await this.getForCurrentBaby('diaper-changes', {
         params: { since, compact: 1 },
       })
+      if (!response) return
       this.recentDiaperChanges = withPendingChanges(
-        data.data,
+        response.data.data,
         this.offlineUpdates,
-        this.current.id,
+        response.babyId,
         'diaper_change',
       )
     },
@@ -1682,6 +1766,7 @@ export const useBabiesStore = defineStore('babies', {
         apiClient.get(`/babies/${babyId}/vaccinations`),
         apiClient.get(`/babies/${babyId}/checkups`),
       ])
+      if (this.current?.id !== babyId) return
       this.vaccinations = vaccinations.data.data
       this.vaccinationTemplate = vaccinations.data.template
       this.checkups = checkups.data.data
@@ -1698,8 +1783,8 @@ export const useBabiesStore = defineStore('babies', {
         `/babies/${this.current!.id}/vaccinations/settings`,
         payload,
       )
-      this.current = data.baby
-      this.babies = this.babies.map((baby) => (baby.id === data.baby.id ? data.baby : baby))
+      this.applySavedBaby(data.baby)
+      if (this.current?.id !== data.baby.id) return
       this.vaccinations = data.data
       this.vaccinationTemplate = data.template
     },
@@ -1718,6 +1803,7 @@ export const useBabiesStore = defineStore('babies', {
         return
       }
       const { data } = await apiClient.post(`/babies/${babyId}/vaccinations`, payload)
+      if (this.current?.id !== babyId) return
       const saved: Vaccination = data.data
       const others = this.vaccinations.filter((v) => v.id !== saved.id)
       this.vaccinations = sortVaccinations([...others, saved])
@@ -1743,6 +1829,7 @@ export const useBabiesStore = defineStore('babies', {
         return
       }
       const { data } = await apiClient.post(`/babies/${babyId}/checkups`, payload)
+      if (this.current?.id !== babyId) return
       const saved: Checkup = data.data
       this.checkups = [...this.checkups.filter((c) => c.id !== saved.id), saved].sort(
         (a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime(),
@@ -1758,15 +1845,12 @@ export const useBabiesStore = defineStore('babies', {
     },
 
     async fetchTemperatures() {
-      if (!this.current) {
-        return
-      }
-
-      const { data } = await apiClient.get(`/babies/${this.current.id}/temperatures`)
+      const response = await this.getForCurrentBaby('temperatures')
+      if (!response) return
       this.temperatures = withPendingChanges(
-        data.data,
+        response.data.data,
         this.offlineUpdates,
-        this.current.id,
+        response.babyId,
         'temperature',
       )
     },
@@ -1800,6 +1884,7 @@ export const useBabiesStore = defineStore('babies', {
      * en la cola, se envía por detrás y solo si el servidor lo rechaza de verdad
      * se restaura lo que se veía (`restore`) y se relanza el error. */
     async deleteLocalFirst(type: QueuedLogType, id: number, restore: () => void): Promise<void> {
+      const babyId = this.current!.id
       this.queueDelete(type, id)
       try {
         await this.awaitVerdict(`delete:${type}:${id}`, () =>
@@ -1808,7 +1893,7 @@ export const useBabiesStore = defineStore('babies', {
           ),
         )
       } catch (error) {
-        restore()
+        if (this.current?.id === babyId) restore()
         throw error
       }
     },
@@ -1875,29 +1960,22 @@ export const useBabiesStore = defineStore('babies', {
     },
 
     async fetchGrowthMeasurements() {
-      if (!this.current) {
-        return
-      }
-
-      const { data } = await apiClient.get(`/babies/${this.current.id}/growth-measurements`)
-      this.growthMeasurements = data.data
+      const response = await this.getForCurrentBaby('growth-measurements')
+      if (!response) return
+      this.growthMeasurements = response.data.data
       this.reapplyPendingWrites()
     },
 
     async fetchGrowthReference() {
-      if (!this.current) {
-        return
-      }
-
-      const { data } = await apiClient.get(`/babies/${this.current.id}/growth-reference`)
-      this.growthReference = data.data.curves
+      const response = await this.getForCurrentBaby('growth-reference')
+      if (!response) return
+      this.growthReference = response.data.data.curves
     },
 
     async createGrowthMeasurement(payload: CreateGrowthMeasurementPayload) {
-      const { data } = await apiClient.post(
-        `/babies/${this.current!.id}/growth-measurements`,
-        payload,
-      )
+      const babyId = this.current!.id
+      const { data } = await apiClient.post(`/babies/${babyId}/growth-measurements`, payload)
+      if (this.current?.id !== babyId) return
       this.growthMeasurements = upsertByDate(
         this.growthMeasurements,
         data.data,
@@ -1923,13 +2001,10 @@ export const useBabiesStore = defineStore('babies', {
     },
 
     async fetchVitaminDSchedule() {
-      if (!this.current) {
-        return
-      }
-
-      const { data } = await apiClient.get(`/babies/${this.current.id}/vitamin-d-schedule`)
-      this.vitaminDSchedule = data.data
-      this.vitaminDRecentDoses = data.recent_doses
+      const response = await this.getForCurrentBaby('vitamin-d-schedule')
+      if (!response) return
+      this.vitaminDSchedule = response.data.data
+      this.vitaminDRecentDoses = response.data.recent_doses
       this.reapplyPendingWrites()
     },
 
@@ -1949,10 +2024,9 @@ export const useBabiesStore = defineStore('babies', {
         })
         return
       }
-      const { data } = await apiClient.put(
-        `/babies/${this.current!.id}/vitamin-d-schedule`,
-        payload,
-      )
+      const babyId = this.current!.id
+      const { data } = await apiClient.put(`/babies/${babyId}/vitamin-d-schedule`, payload)
+      if (this.current?.id !== babyId) return
       this.vitaminDSchedule = data.data
     },
 
@@ -1985,12 +2059,9 @@ export const useBabiesStore = defineStore('babies', {
     },
 
     async fetchMilestones() {
-      if (!this.current) {
-        return
-      }
-
-      const { data } = await apiClient.get(`/babies/${this.current.id}/milestones`)
-      this.milestones = data.data
+      const response = await this.getForCurrentBaby('milestones')
+      if (!response) return
+      this.milestones = response.data.data
     },
 
     async createMilestone(payload: CreateMilestonePayload) {
@@ -2007,9 +2078,11 @@ export const useBabiesStore = defineStore('babies', {
         form.append('photo', payload.photo)
       }
 
-      const { data } = await apiClient.post(`/babies/${this.current!.id}/milestones`, form, {
+      const babyId = this.current!.id
+      const { data } = await apiClient.post(`/babies/${babyId}/milestones`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
+      if (this.current?.id !== babyId) return
       this.milestones = upsertByDate(this.milestones, data.data, (m) => m.achieved_at)
     },
 
@@ -2033,9 +2106,11 @@ export const useBabiesStore = defineStore('babies', {
         form.append('remove_photo', '1')
       }
 
-      const { data } = await apiClient.post(`/babies/${this.current!.id}/milestones/${id}`, form, {
+      const babyId = this.current!.id
+      const { data } = await apiClient.post(`/babies/${babyId}/milestones/${id}`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
+      if (this.current?.id !== babyId) return
       this.milestones = upsertByDate(this.milestones, data.data, (m) => m.achieved_at)
     },
 
@@ -2047,76 +2122,97 @@ export const useBabiesStore = defineStore('babies', {
     },
 
     async deleteMilestone(id: number) {
+      const babyId = this.current!.id
       const previous = this.milestones
       this.milestones = this.milestones.filter((m) => m.id !== id)
 
       try {
-        await apiClient.delete(`/babies/${this.current!.id}/milestones/${id}`)
+        await apiClient.delete(`/babies/${babyId}/milestones/${id}`)
       } catch (error) {
-        this.milestones = previous
+        if (this.current?.id === babyId) this.milestones = previous
         throw error
       }
     },
 
     async fetchSleepPrediction() {
-      if (!this.current) {
-        return
-      }
-
       // La zona horaria del móvil: el servidor la necesita para saber
       // qué sueños son de noche (trabaja en UTC).
-      const { data } = await apiClient.get(`/babies/${this.current.id}/sleep-prediction`, {
+      const response = await this.getForCurrentBaby('sleep-prediction', {
         params: { tz: Intl.DateTimeFormat().resolvedOptions().timeZone },
       })
-      this.sleepPrediction = data.data
+      if (!response) return
+      this.sleepPrediction = response.data.data
     },
 
     async fetchFeedPrediction() {
-      if (!this.current) {
-        return
-      }
-
-      const { data } = await apiClient.get(`/babies/${this.current.id}/feed-prediction`)
-      this.feedPrediction = data.data
+      const response = await this.getForCurrentBaby('feed-prediction')
+      if (!response) return
+      this.feedPrediction = response.data.data
     },
 
-    async fetchContractions() {
-      if (!this.current) {
-        return
-      }
-
-      const { data } = await apiClient.get(`/babies/${this.current.id}/contractions`)
-      this.contractions = data.data
-    },
-
-    // Pushes onto the front instead of refetching the whole list - the
-    // timer screen needs the new id immediately (to be able to stop
-    // *this* contraction), and a full refetch would also be wasteful for
-    // something that can happen every couple of minutes during labor.
-    async startContraction() {
-      const { data } = await apiClient.post(`/babies/${this.current!.id}/contractions`)
-      this.contractions.unshift(data.data)
-      return data.data as Contraction
-    },
-
-    async updateContraction(id: number, payload: UpdateContractionPayload) {
-      const { data } = await apiClient.put(
-        `/babies/${this.current!.id}/contractions/${id}`,
-        payload,
+    async fetchContractions(): Promise<void> {
+      const epoch = queueDrainEpoch
+      const response = await this.getForCurrentBaby('contractions')
+      if (!response) return
+      this.contractions = withPendingContractions(
+        response.data.data,
+        this.offlineQueue,
+        this.offlineUpdates,
+        response.babyId,
       )
-      this.contractions = this.contractions.map((c) => (c.id === id ? data.data : c))
+      // Algo terminó de enviarse mientras tanto: esta lista puede ser de antes.
+      if (epoch !== queueDrainEpoch) await this.fetchContractions()
+    },
+
+    /** La hora la pone el móvil, en el instante del toque: la misma que pondrá el fin.
+     * Antes la ponía el servidor al recibirla, y con la API despertando la contracción
+     * empezaba medio minuto tarde. */
+    async startContraction() {
+      return this.createLog('contraction', {
+        started_at: new Date().toISOString(),
+        ended_at: null,
+        intensity: 0,
+      })
+    },
+
+    async updateContraction(
+      id: number,
+      payload: UpdateContractionPayload,
+    ): Promise<'saved' | 'queued'> {
+      // Todavía en la cola: se cambia en ella, y sale ya con el cambio.
+      const queued = this.offlineQueue.find((log) => log.tempId === id)
+      if (queued) {
+        this.updateQueued(id, { ...payload })
+        return this.awaitVerdict(`create:${queued.clientUuid}`, () =>
+          this.offlineQueue.some((log) => log.clientUuid === queued.clientUuid),
+        )
+      }
+      return this.updateOrQueue('contraction', id, { ...payload })
     },
 
     async deleteContraction(id: number) {
-      await apiClient.delete(`/babies/${this.current!.id}/contractions/${id}`)
+      const previous = this.contractions
       this.contractions = this.contractions.filter((c) => c.id !== id)
+      await this.deleteLocalFirst('contraction', id, () => {
+        this.contractions = previous
+        this.reapplyPendingContractions()
+      })
     },
 
     // Bulk reset for a false alarm, not a per-row action - see the
-    // confirmation in DashboardView.vue's baby settings sheet.
+    // confirmation in ContractionsView.vue. Necesita conexión; lo que siguiera en la
+    // cola se va con las demás.
     async deleteAllContractions() {
-      await apiClient.delete(`/babies/${this.current!.id}/contractions`)
-      this.contractions = []
+      const babyId = this.current!.id
+      await apiClient.delete(`/babies/${babyId}/contractions`)
+      this.offlineUpdates = this.offlineUpdates.filter(
+        (u) => !(u.type === 'contraction' && u.babyId === babyId),
+      )
+      saveUpdates(this.offlineUpdates)
+      for (const log of this.offlineQueue) {
+        if (log.type === 'contraction' && log.babyId === babyId) this.deleteQueued(log.clientUuid)
+      }
+      if (this.current?.id === babyId) this.contractions = []
     },
 
     // Returns the raw PDF as a Blob rather than triggering the download
@@ -2146,19 +2242,20 @@ export const useBabiesStore = defineStore('babies', {
       const babyId = this.current.id
       // Cada lista se guarda en cuanto llega: que falle una no deja sin las demás. El
       // primer error se relanza al final, para que la pantalla avise.
+      const isCurrent = () => this.current?.id === babyId
       const results = await Promise.allSettled([
-        apiClient
-          .get(`/babies/${babyId}/sleeps`)
-          .then(({ data }) => void (this.statsSleeps = data.data)),
-        apiClient
-          .get(`/babies/${babyId}/feeds`)
-          .then(({ data }) => void (this.statsFeeds = data.data)),
-        apiClient
-          .get(`/babies/${babyId}/diaper-changes`)
-          .then(({ data }) => void (this.statsDiaperChanges = data.data)),
-        apiClient
-          .get(`/babies/${babyId}/temperatures`)
-          .then(({ data }) => void (this.statsTemperatures = data.data)),
+        apiClient.get(`/babies/${babyId}/sleeps`).then(({ data }) => {
+          if (isCurrent()) this.statsSleeps = data.data
+        }),
+        apiClient.get(`/babies/${babyId}/feeds`).then(({ data }) => {
+          if (isCurrent()) this.statsFeeds = data.data
+        }),
+        apiClient.get(`/babies/${babyId}/diaper-changes`).then(({ data }) => {
+          if (isCurrent()) this.statsDiaperChanges = data.data
+        }),
+        apiClient.get(`/babies/${babyId}/temperatures`).then(({ data }) => {
+          if (isCurrent()) this.statsTemperatures = data.data
+        }),
       ])
       const failed = results.find((result) => result.status === 'rejected')
       if (failed) throw failed.reason

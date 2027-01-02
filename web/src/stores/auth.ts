@@ -184,6 +184,7 @@ export const useAuthStore = defineStore('auth', {
     async updateProfile(payload: UpdateProfilePayload) {
       const { data } = await apiClient.put('/user', payload)
       this.user = data
+      this.reapplyPending()
     },
 
     /** Cambia una opción de la cuenta "local primero": se ve al instante y se
@@ -294,6 +295,7 @@ export const useAuthStore = defineStore('auth', {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
       this.user = data
+      this.reapplyPending()
     },
 
     async removeAvatar() {
@@ -305,12 +307,15 @@ export const useAuthStore = defineStore('auth', {
 
     /** Restores `user` from a token already in storage (e.g. after a page reload). */
     async fetchCurrentUser() {
-      if (!this.token) {
+      const token = this.token
+      if (!token) {
         return
       }
 
       try {
         const { data } = await apiClient.get('/user')
+        // Mientras llegaba se cerró la sesión, o entró otra persona.
+        if (this.token !== token) return
         this.user = data
         this.claimQueues(data.id)
         this.reapplyPending()
@@ -350,6 +355,9 @@ export const useAuthStore = defineStore('auth', {
       this.user = null
       this.token = null
       clearStoredToken()
+      // El envío de la cola lleva su propia señal: se corta aparte, o lo que quedara
+      // de esta cuenta seguiría saliendo con la sesión de la siguiente.
+      useBabiesStore().abortStuckFlush()
       clearSnapshot()
       if (discardPending) discardAllQueues()
       // $reset vuelve a leer las colas de localStorage: vacías si se acaban de

@@ -106,6 +106,8 @@ export default {
     stop: 'Stop',
     sinceLast: 'Since the last one: {time}',
     empty: 'No contractions logged yet.',
+    listNotLoaded:
+      'Your saved contractions could not be loaded. You can keep timing: new ones are stored on your phone and sent once you are back online.',
     interval: 'Interval: {interval}',
     longGap: '> {min} min',
     export: 'Export PDF',

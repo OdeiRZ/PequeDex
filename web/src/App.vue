@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute } from 'vue-router'
 import { apiClient } from '@/lib/api'
 import { startBackgroundSync, type BackgroundSync } from '@/lib/backgroundSync'
+import { watchOtherTabs } from '@/lib/otherTabs'
 import { useAuthStore } from '@/stores/auth'
 import { useBabiesStore } from '@/stores/babies'
 import { usePendingWritesStore } from '@/stores/pendingWrites'
@@ -104,6 +105,17 @@ watch(
 )
 
 onUnmounted(stopSync)
+
+// Con otra pestaña abierta: la cola es la misma para las dos. Si allí se cerró la sesión
+// (o entró otra cuenta), esta se recarga: lo que enseña ya no es de quien la usa.
+onUnmounted(
+  watchOtherTabs({
+    currentToken: () => auth.token,
+    onQueues: () => babies.reloadQueues(),
+    onWrites: () => pendingWrites.reload(),
+    onSession: () => window.location.reload(),
+  }),
+)
 
 // Sin <Transition> en el RouterView, a propósito. Antes había una con un
 // fundido de entrada, y se dejó una vista antigua viva cada vez que se

@@ -103,6 +103,13 @@ describe('per-day averages only count finished days', () => {
     expect(summarizeSleepStats(sleeps, now).averageTotalSleepMinutes).toBeCloseTo(12 * 60, 5)
   })
 
+  it('counts calendar days, not 24-hour blocks', () => {
+    // De las 22:00 del 20 a las 8:00 del 22 hay 34 horas, pero son tres días.
+    const spread = [local(2026, 10, 20, 22), local(2026, 10, 21, 12), local(2026, 10, 22, 8)]
+    const three = spread.map((at) => feed({ started_at: at }))
+    expect(summarizeFeedStats(three, now).averagePerDay).toBe(1)
+  })
+
   it('keeps today when it is the only day there is', () => {
     const firstDay = [1, 2, 4].map((hour) => feed({ started_at: local(2026, 10, 25, hour) }))
     expect(summarizeFeedStats(firstDay, now).averagePerDay).toBe(3)
@@ -738,6 +745,14 @@ describe('summarizeWeekComparison', () => {
     expect(result?.weekStart).toBe('2026-08-03')
     expect(result?.feedCount).toEqual({ current: 25, delta: 5 })
     expect(result?.diaperCount).toEqual({ current: 18, delta: 3 })
+  })
+
+  it('compares calendar weeks, not the last two that happen to have data', () => {
+    const trend = [point('2026-07-06', { feedCount: 50 }), point('2026-08-03', { feedCount: 20 })]
+    // La del 27 de julio está vacía: no hay "semana anterior" con la que comparar.
+    expect(summarizeWeekComparison(trend, new Date(local(2026, 8, 12)))).toBeNull()
+    // Y la última completa (10 de agosto) tampoco tiene datos.
+    expect(summarizeWeekComparison(trend, new Date(local(2026, 8, 19)))).toBeNull()
   })
 
   it('compares the two most recent complete weeks once both have fully passed', () => {

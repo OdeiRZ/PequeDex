@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { shrinkPhoto } from '@/lib/shrinkPhoto'
 import { useAuthStore } from '@/stores/auth'
 import type { DiaperSize, TemperatureMethod } from '@/stores/babies'
 import { useToastStore } from '@/stores/toast'
@@ -199,7 +200,7 @@ async function onAvatarSelected(event: Event) {
   uploadingAvatar.value = true
 
   try {
-    await auth.uploadAvatar(file)
+    await auth.uploadAvatar(await shrinkPhoto(file))
     toast.show(t('profile.toastAvatarSaved'))
   } catch (error) {
     toast.show(requestErrorMessage(error, t('profile.avatarError')), 'error')

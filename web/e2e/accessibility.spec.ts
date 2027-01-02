@@ -130,6 +130,65 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(found).toEqual([])
   })
 
+  test(`the sheets of the other screens pass axe in the ${scheme} theme`, async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(150_000)
+    page.setDefaultTimeout(20_000)
+    const session = await createSession(request)
+    await fillDiary(request, session)
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+    await request.post(`${API_URL}/babies/${session.babyId}/contractions`, {
+      data: { started_at: ago(10), ended_at: ago(9), intensity: 1 },
+      headers: session.authHeaders,
+    })
+    await signIn(page, session)
+    await page.emulateMedia({ colorScheme: scheme })
+
+    const found: string[] = []
+    const sheet = page.locator(OPEN_SHEET)
+    const check = async (name: string) => {
+      await expect(sheet).toHaveCount(1)
+      found.push(...(await violations(page, OPEN_SHEET)).map((v) => `${name} → ${v}`))
+    }
+
+    // Añadir un bebé, pregunta a pregunta.
+    await page.goto('./')
+    await page
+      .getByRole('button', { name: 'Ajustes del bebé' })
+      .last()
+      .click({ timeout: SLOW_FIRST_LOAD_MS })
+    await page.getByRole('button', { name: 'Añadir bebé' }).click()
+    await expect(page.getByRole('heading', { name: '¿Cómo se llama tu bebé?' })).toBeVisible()
+    await check('bebé nuevo: nombre')
+    await sheet.getByRole('button', { name: 'Siguiente' }).click()
+    await expect(page.getByRole('heading', { name: '¿Ya ha nacido?' })).toBeFocused()
+    await page.getByRole('button', { name: 'Ya ha nacido' }).click()
+    await check('bebé nuevo: fecha')
+    await sheet.getByRole('button', { name: 'Siguiente' }).click()
+    await check('bebé nuevo: sexo')
+    await sheet.getByRole('button', { name: 'Siguiente' }).click()
+    await check('bebé nuevo: final')
+
+    await page.goto('./vacunas')
+    await page
+      .getByRole('button', { name: /Revisión del mes/ })
+      .click({ timeout: SLOW_FIRST_LOAD_MS })
+    await page.getByRole('button', { name: 'Eliminar revisión' }).click()
+    await check('revisión, a punto de borrarla')
+
+    await page.goto('./contracciones')
+    await page.getByRole('button', { name: /01:00/ }).click({ timeout: SLOW_FIRST_LOAD_MS })
+    await check('contracción')
+
+    await page.goto('./estadisticas')
+    await page.getByRole('button', { name: 'Descargar PDF' }).click({ timeout: SLOW_FIRST_LOAD_MS })
+    await check('descargar PDF')
+
+    expect(found).toEqual([])
+  })
+
   test(`the screens before logging in pass axe in the ${scheme} theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme })
     const found: string[] = []

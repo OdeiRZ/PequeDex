@@ -39,7 +39,7 @@ it('points the reset link at the frontend, not a server-rendered route', functio
             $mail = $notification->toMail($user);
             $url = $mail->actionUrl;
 
-            expect($url)->toStartWith('http://localhost:5173/reset-password?token=')
+            expect($url)->toStartWith('http://localhost:5173/reset-password#token=')
                 ->and($url)->toContain('email=odei%40example.com');
 
             return true;

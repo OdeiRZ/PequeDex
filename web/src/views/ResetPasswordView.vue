@@ -10,11 +10,16 @@ const route = useRoute()
 const auth = useAuthStore()
 const { t } = useI18n()
 
-// Both come from the link the password-reset email points at (see the
-// API's AppServiceProvider) - a query string rather than route params
-// since Laravel's own Password::reset() needs both to look up the token.
-const token = typeof route.query.token === 'string' ? route.query.token : ''
-const email = typeof route.query.email === 'string' ? route.query.email : ''
+// El token y el email vienen en el fragmento del enlace del correo (ver AppServiceProvider
+// en la API), o en la query en los correos enviados hasta ahora. Del navegador y no de
+// `route.hash`: el router ya lo da decodificado, y un "+" del email acabaría en espacio.
+const fragment = new URLSearchParams(window.location.hash.slice(1))
+function fromLink(name: 'token' | 'email'): string {
+  const inQuery = route.query[name]
+  return fragment.get(name) ?? (typeof inQuery === 'string' ? inQuery : '')
+}
+const token = fromLink('token')
+const email = fromLink('email')
 
 const password = ref('')
 const passwordConfirmation = ref('')

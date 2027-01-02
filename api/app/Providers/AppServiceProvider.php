@@ -36,12 +36,13 @@ class AppServiceProvider extends ServiceProvider
         // Laravel's default reset link points at a server-rendered
         // "password.reset" web route, which doesn't exist here - this is an
         // API-only backend with a separate SPA. Point it at the frontend's
-        // own reset-password page instead, carrying the token and email as
-        // query params the same way that page reads them.
+        // own reset-password page instead. El token y el email van en el fragmento, que
+        // el navegador no manda a ningún servidor: en la query quedaban en los registros
+        // de quien sirve la web.
         ResetPassword::createUrlUsing(function (User $user, string $token) {
             $frontendUrl = rtrim((string) config('app.frontend_url'), '/');
 
-            return "{$frontendUrl}/reset-password?token={$token}&email=".urlencode($user->email);
+            return "{$frontendUrl}/reset-password#token={$token}&email=".urlencode($user->email);
         });
 
         // Pairs with bootstrap/app.php's own AuthenticationException render()

@@ -25,7 +25,7 @@ jobs:
   # SQLite en memoria: SQL propio (p.ej. la huella UNION ALL de
   # BabyActivityVersion) o diferencias de tipos entre las dos bases solo se
   # verían en producción. Este trabajo pasa toda la suite contra un
-  # PostgreSQL real. Informativo de momento (no bloquea el despliegue).
+  # PostgreSQL real, y bloquea el despliegue como los demás: es la base de producción.
   backend-postgres:
     name: Backend on PostgreSQL
     runs-on: ubuntu-latest
@@ -294,7 +294,7 @@ jobs:
 
   deploy:
     name: Trigger Render deploy
-    needs: [backend, frontend, e2e, attribution-guard]
+    needs: [backend, backend-postgres, frontend, e2e, attribution-guard]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -316,7 +316,7 @@ jobs:
 
   deploy-pages:
     name: Deploy frontend to GitHub Pages
-    needs: [backend, frontend, e2e, attribution-guard]
+    needs: [backend, backend-postgres, frontend, e2e, attribution-guard]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:

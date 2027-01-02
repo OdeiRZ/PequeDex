@@ -11,10 +11,11 @@ function mountToast() {
 }
 
 describe('ToastNotification', () => {
-  it('renders nothing when there is no message', () => {
+  it('keeps an empty live region when there is no message, so the next one is announced', () => {
     const { wrapper } = mountToast()
 
-    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.get('[role="status"]').text()).toBe('')
+    expect(wrapper.find('.toast').exists()).toBe(false)
   })
 
   it('shows the current toast message from the store', async () => {
@@ -36,6 +37,6 @@ describe('ToastNotification', () => {
     await wrapper.get('button').trigger('click')
 
     expect(run).toHaveBeenCalledOnce()
-    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.find('.toast').exists()).toBe(false)
   })
 })

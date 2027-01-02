@@ -187,8 +187,6 @@ export const useAuthStore = defineStore('auth', {
       this.clearSession({ discardPending: true })
     },
 
-    // Todos los datos de la cuenta en un JSON (portabilidad). Devuelve el
-    // Blob; quien lo llama dispara la descarga (mismo patrón que los PDF).
     async fetchSessions(): Promise<DeviceSession[]> {
       const { data } = await apiClient.get('/user/sessions')
       return data.data
@@ -202,6 +200,8 @@ export const useAuthStore = defineStore('auth', {
       await apiClient.delete('/user/sessions')
     },
 
+    // Todos los datos de la cuenta en un JSON (portabilidad). Devuelve el
+    // Blob; quien lo llama dispara la descarga (mismo patrón que los PDF).
     async exportData(): Promise<Blob> {
       const { data } = await apiClient.get('/user/export', { responseType: 'blob' })
       return data

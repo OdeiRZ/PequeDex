@@ -406,7 +406,6 @@ export default {
     vitaminD: {
       title: 'Vitamin D',
       givenLabel: 'Doses given',
-      empty: 'No vitamin D schedule is active for this baby.',
     },
   },
   dashboard: {

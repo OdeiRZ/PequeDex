@@ -5,51 +5,53 @@ const toast = useToastStore()
 </script>
 
 <template>
-  <Transition name="toast">
-    <div
-      v-if="toast.message"
-      :key="toast.key"
-      role="status"
-      class="toast"
-      :class="toast.type === 'error' ? 'toast-error' : 'toast-success'"
-      @pointerenter="toast.hold()"
-      @pointerleave="toast.resume()"
-      @focusin="toast.hold()"
-      @focusout="toast.resume()"
-    >
-      <svg
-        v-if="toast.type === 'error'"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        class="h-4 w-4 shrink-0"
-        aria-hidden="true"
+  <!-- La región está siempre: un lector de pantalla no anuncia una que aparece ya con texto. -->
+  <div role="status">
+    <Transition name="toast">
+      <div
+        v-if="toast.message"
+        :key="toast.key"
+        class="toast"
+        :class="toast.type === 'error' ? 'toast-error' : 'toast-success'"
+        @pointerenter="toast.hold()"
+        @pointerleave="toast.resume()"
+        @focusin="toast.hold()"
+        @focusout="toast.resume()"
       >
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 8v5M12 16h.01" />
-      </svg>
-      <svg
-        v-else
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="3"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        class="h-4 w-4 shrink-0"
-        aria-hidden="true"
-      >
-        <path d="M5 13l4 4L19 7" />
-      </svg>
-      {{ toast.message }}
-      <button v-if="toast.action" type="button" class="toast-action" @click="toast.runAction()">
-        {{ toast.action.label }}
-      </button>
-    </div>
-  </Transition>
+        <svg
+          v-if="toast.type === 'error'"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-4 w-4 shrink-0"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8v5M12 16h.01" />
+        </svg>
+        <svg
+          v-else
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-4 w-4 shrink-0"
+          aria-hidden="true"
+        >
+          <path d="M5 13l4 4L19 7" />
+        </svg>
+        {{ toast.message }}
+        <button v-if="toast.action" type="button" class="toast-action" @click="toast.runAction()">
+          {{ toast.action.label }}
+        </button>
+      </div>
+    </Transition>
+  </div>
 </template>
 
 <style scoped>

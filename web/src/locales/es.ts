@@ -407,7 +407,6 @@ export default {
     vitaminD: {
       title: 'Vitamina D',
       givenLabel: 'Tomas dadas',
-      empty: 'No hay una pauta de vitamina D activada para este bebé.',
     },
   },
   dashboard: {

@@ -115,6 +115,7 @@ const sizes = computed(() => {
       <nav
         class="grid gap-1 rounded-full bg-surface shadow-[0_14px_30px_-12px_rgba(0,0,0,0.35)] transition-[padding] duration-150"
         :class="[sizes.gridCols, sizes.padding]"
+        :aria-label="$t('dashboard.actionBarLabel')"
       >
         <button
           v-for="item in items"

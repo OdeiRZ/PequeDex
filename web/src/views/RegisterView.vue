@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
 import { useAuthStore } from '@/stores/auth'
+import { inviteCodeFrom } from '@/lib/inviteLink'
 import PasswordField from '@/components/PasswordField.vue'
 
 const router = useRouter()
@@ -15,25 +16,11 @@ const name = ref('')
 const email = ref('')
 const password = ref('')
 const passwordConfirmation = ref('')
-// Prefilled from WelcomeView's "Tengo una invitación" when it carried an
-// invite_code query param (a deep link shared by another caregiver) -
-// still just a normal, editable field either way, since a code can also
-// be typed by hand.
-const inviteCode = ref(typeof route.query.invite_code === 'string' ? route.query.invite_code : '')
+// Con un enlace de invitación, el código ya viene puesto; también se puede escribir a mano.
+const invited = inviteCodeFrom(route)
+const inviteCode = ref(invited ?? '')
 const error = ref<string | null>(null)
 const submitting = ref(false)
-const inviteCodeInput = ref<HTMLInputElement | null>(null)
-
-// WelcomeView's "Tengo una invitación" marks its link with ?intent=invite
-// even without a deep-linked code, so someone who wants to type one by
-// hand lands with the eye already on that field instead of a form
-// indistinguishable from "Crear un nuevo perfil de bebé".
-onMounted(() => {
-  if (route.query.intent === 'invite') {
-    inviteCodeInput.value?.scrollIntoView({ block: 'center' })
-    inviteCodeInput.value?.focus()
-  }
-})
 
 // Shows the actual cause instead of one generic message: a bad invite code,
 // an e-mail that already has an account, a password the API rejects, the
@@ -75,6 +62,9 @@ async function onSubmit() {
 <template>
   <main class="flex flex-1 flex-col justify-center gap-6 px-5 py-10">
     <h1 class="text-center font-display text-2xl font-bold">{{ t('auth.register.title') }}</h1>
+    <p v-if="invited" class="-mt-3 text-center text-sm text-text-muted">
+      {{ t('auth.register.invited') }}
+    </p>
 
     <form class="card flex flex-col gap-4 p-5" @submit.prevent="onSubmit">
       <div>
@@ -122,7 +112,6 @@ async function onSubmit() {
         <label for="invite_code" class="field-label">{{ t('auth.register.inviteCode') }}</label>
         <input
           id="invite_code"
-          ref="inviteCodeInput"
           v-model="inviteCode"
           type="text"
           autocomplete="off"
@@ -140,7 +129,7 @@ async function onSubmit() {
 
     <p class="text-center text-sm text-text-muted">
       {{ t('auth.register.hasAccount') }}
-      <RouterLink :to="{ name: 'login' }" class="font-semibold text-brand-text">{{
+      <RouterLink :to="{ name: 'login', hash: route.hash }" class="font-semibold text-brand-text">{{
         t('auth.register.loginLink')
       }}</RouterLink>
     </p>

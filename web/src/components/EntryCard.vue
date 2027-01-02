@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useSlots } from 'vue'
 import CategoryIcon from './CategoryIcon.vue'
-import { categoryText, categoryBg, categoryRing, type Category } from '@/lib/category'
+import { categoryInk, categoryText, categoryBg, categoryRing, type Category } from '@/lib/category'
 import { useFeedback } from '@/composables/useFeedback'
 
 const props = withDefaults(
@@ -143,6 +143,10 @@ function openEntry() {
   feedback.tap()
   emit('open')
 }
+
+// El color del nivel es fijo (el de los segmentos); como texto se acerca al del tema para
+// que se lea en claro y en oscuro.
+const gaugeInk = (color: string) => `color-mix(in srgb, ${color} 45%, var(--text))`
 </script>
 
 <template>
@@ -235,11 +239,11 @@ function openEntry() {
               class="mt-0.5 flex min-h-5 items-center gap-1 text-sm"
               :class="
                 badge
-                  ? ['font-bold', !gauge && categoryText[category]]
+                  ? ['font-bold', !gauge && categoryInk[category]]
                   : 'tabular-nums text-text-muted'
               "
             >
-              <span v-if="badge" :style="gauge ? { color: gauge.color } : undefined">{{
+              <span v-if="badge" :style="gauge ? { color: gaugeInk(gauge.color) } : undefined">{{
                 badge
               }}</span>
               <span v-else>{{ meta }}</span>

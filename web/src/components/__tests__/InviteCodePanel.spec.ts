@@ -23,7 +23,7 @@ describe('InviteCodePanel', () => {
   function mountPanel(babyName: string | null = 'Ana') {
     const router = createRouter({
       history: createMemoryHistory('/PequeDex/'),
-      routes: [{ path: '/register', name: 'register', component: { template: '<div />' } }],
+      routes: [{ path: '/', name: 'dashboard', component: { template: '<div />' } }],
     })
     const wrapper = mount(InviteCodePanel, {
       props: { code: 'AAAA1111', babyName },
@@ -56,7 +56,7 @@ describe('InviteCodePanel', () => {
     expect(share).toHaveBeenCalledWith({
       title: 'PequeDex',
       text: 'Únete al diario de Ana en PequeDex con el código AAAA1111.',
-      url: `${window.location.origin}/PequeDex/register?invite_code=AAAA1111`,
+      url: `${window.location.origin}/PequeDex/#invitacion=AAAA1111`,
     })
   })
 

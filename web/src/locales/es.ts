@@ -3,6 +3,7 @@ export default {
     name: 'PequeDex',
   },
   common: {
+    skipToContent: 'Saltar al contenido',
     loading: 'Cargando...',
     loadError: 'No se ha podido cargar. Puede que la API esté despertando tras un rato inactiva.',
     networkError: 'Sin conexión. Comprueba tu red e inténtalo de nuevo.',
@@ -51,6 +52,7 @@ export default {
       password: 'Contraseña',
       passwordConfirmation: 'Repite la contraseña',
       inviteCode: 'Código de invitación (opcional)',
+      invited: 'Te han invitado a cuidar de un bebé: al crear tu cuenta te unirás directamente.',
       inviteCodeHint: 'Si alguien te ha invitado a cuidar de su bebé, escribe aquí el código.',
       submit: 'Crear cuenta',
       submitting: 'Creando cuenta...',
@@ -244,6 +246,8 @@ export default {
     saveError: 'No se ha podido guardar. Inténtalo de nuevo.',
     deleteError: 'No se ha podido eliminar. Inténtalo de nuevo.',
     checkups: {
+      upcoming: 'Próximas',
+      past: 'Anteriores',
       title: 'Revisiones',
       empty: 'Todavía no hay revisiones. Añade la próxima cita cuando te la den.',
       add: '+ Añadir revisión',
@@ -402,11 +406,13 @@ export default {
     },
   },
   dashboard: {
+    actionBarLabel: 'Registrar',
     pageTitle: 'Resumen del día',
     onboarding: {
       name: 'Nombre (opcional)',
       createError: 'No se ha podido guardar. Inténtalo de nuevo.',
       create: 'Empezar',
+      invitedTitle: 'Te han invitado a cuidar de un bebé',
       joinTitle: 'O unirme con un código de invitación',
       inviteCode: 'Código de invitación',
       joinError: 'Código no válido.',
@@ -779,6 +785,8 @@ export default {
       previous: 'Hito anterior',
       next: 'Hito siguiente',
       close: 'Cerrar',
+      deleteConfirm: '¿Borrar este hito? No se puede deshacer.',
+      deleteConfirmPhoto: '¿Borrar este hito y su foto? No se puede deshacer.',
       counter: '{current} de {total}',
     },
     babyDataMissing:

@@ -1,5 +1,5 @@
 import type { App } from 'vue'
-import type { ErrorEvent, EventHint } from '@sentry/vue'
+import type { Breadcrumb, ErrorEvent, EventHint } from '@sentry/vue'
 
 // Reporte de errores del frontend a Sentry. Solo se activa si el build lleva
 // `VITE_SENTRY_DSN` (el DSN es público por diseño: no es un secreto); sin él,
@@ -33,6 +33,22 @@ function isNoise(message: string): boolean {
   )
 }
 
+/** La query y el fragmento pueden llevar un email, un token o un código de invitación. */
+function withoutParameters(url: string): string {
+  return url.split(/[?#]/)[0]!
+}
+
+/** El rastro de pantallas y peticiones anteriores a un error, también sin parámetros. */
+export function filterBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
+  if (breadcrumb.category === 'console') return null
+
+  for (const key of ['from', 'to', 'url']) {
+    const value = breadcrumb.data?.[key]
+    if (typeof value === 'string') breadcrumb.data![key] = withoutParameters(value)
+  }
+  return breadcrumb
+}
+
 /** Última barrera antes de enviar: descarta el ruido y deja el evento sin
  * datos de usuario ni parámetros de la URL. Es una función pura para poder
  * probarla sin cargar Sentry. */
@@ -48,7 +64,7 @@ export function filterEvent(event: ErrorEvent, hint?: EventHint): ErrorEvent | n
   if (isNoise(message)) return null
 
   delete event.user
-  if (event.request?.url) event.request.url = event.request.url.split('?')[0]!
+  if (event.request?.url) event.request.url = withoutParameters(event.request.url)
   if (event.request) {
     delete event.request.cookies
     delete event.request.query_string
@@ -83,7 +99,7 @@ export async function initErrorReporting(app: App): Promise<void> {
       // Sin avisos de clics (el texto de un botón puede ser el nombre de un
       // bebé) ni de consola.
       integrations: [Sentry.breadcrumbsIntegration({ dom: false })],
-      beforeBreadcrumb: (breadcrumb) => (breadcrumb.category === 'console' ? null : breadcrumb),
+      beforeBreadcrumb: filterBreadcrumb,
       beforeSend: filterEvent,
     })
   } catch {

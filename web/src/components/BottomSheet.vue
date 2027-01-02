@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref, useId, watch } from 'vue'
+import { onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { lockBodyScroll, unlockBodyScroll } from '@/lib/bodyScrollLock'
 
 const props = defineProps<{ open: boolean }>()
@@ -112,15 +112,26 @@ function updateLabelledBy() {
 // (tabindex="-1" in the template, remembering whatever had focus
 // before) and starts trapping Tab; closing returns focus there and
 // stops trapping.
+function onOpened() {
+  lockBodyScroll()
+  previouslyFocusedElement = document.activeElement as HTMLElement | null
+  window.addEventListener('keydown', onKeydown)
+  panelRef.value?.focus()
+  updateLabelledBy()
+}
+
+// Una hoja que ya nace abierta (un atajo o un enlace de invitación, que la abren antes de
+// que el Dashboard termine de cargar) se prepara al montarla: antes de eso no hay panel
+// que enfocar ni título del que tomar el nombre.
+onMounted(() => {
+  if (props.open) onOpened()
+})
+
 watch(
   () => props.open,
   (open) => {
     if (open) {
-      lockBodyScroll()
-      previouslyFocusedElement = document.activeElement as HTMLElement | null
-      window.addEventListener('keydown', onKeydown)
-      panelRef.value?.focus()
-      updateLabelledBy()
+      onOpened()
     } else {
       unlockBodyScroll()
       window.removeEventListener('keydown', onKeydown)
@@ -129,7 +140,7 @@ watch(
   },
   // `post`: el foco se mueve cuando el DOM ya se ha actualizado, es decir,
   // cuando la hoja ya no es `inert` (una hoja cerrada no se puede enfocar).
-  { immediate: true, flush: 'post' },
+  { flush: 'post' },
 )
 
 onUnmounted(() => {

@@ -26,10 +26,29 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="PequeDex" />
+    <!-- Vista previa al compartir el enlace (WhatsApp, Telegram...). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PequeDex" />
+    <meta property="og:title" content="PequeDex" />
+    <meta
+      property="og:description"
+      content="Diario y seguimiento de bebé compartido entre cuidadores: tomas, sueño, pañales, hitos y crecimiento."
+    />
+    <meta property="og:url" content="https://odeirz.github.io/PequeDex/" />
+    <meta property="og:image" content="https://odeirz.github.io/PequeDex/icons/icon-512.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:locale" content="es_ES" />
+    <meta name="twitter:card" content="summary" />
     <title>PequeDex</title>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      <p style="padding: 2rem 1rem; text-align: center">
+        PequeDex necesita JavaScript para funcionar. Actívalo en tu navegador y recarga la página.
+      </p>
+    </noscript>
     <script>
       // Restaura la ruta real que 404.html codificó en la query string
       // antes de que vue-router arranque (ver public/404.html) - sin esto,

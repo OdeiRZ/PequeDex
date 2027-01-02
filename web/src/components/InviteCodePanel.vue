@@ -5,9 +5,10 @@ import { useRouter } from 'vue-router'
 import { useBabiesStore } from '@/stores/babies'
 import { useToastStore } from '@/stores/toast'
 import { requestErrorMessage } from '@/lib/api'
+import { inviteHash } from '@/lib/inviteLink'
 
 // Código para que se una otro cuidador. Lo normal es mandárselo por mensaje: se copia o
-// se comparte con un enlace que ya lo lleva puesto en el registro. Generar otro anula el
+// se comparte con un enlace que ya lo lleva puesto (lib/inviteLink.ts). Generar otro anula el
 // anterior, así que se pregunta antes.
 const props = defineProps<{ code: string; babyName: string | null }>()
 
@@ -23,7 +24,7 @@ const regenerating = ref(false)
 const inviteUrl = computed(
   () =>
     window.location.origin +
-    router.resolve({ name: 'register', query: { invite_code: props.code } }).href,
+    router.resolve({ name: 'dashboard', hash: inviteHash(props.code) }).href,
 )
 
 async function onCopy() {

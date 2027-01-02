@@ -15,6 +15,8 @@ import WeeklySleep from '@/components/WeeklySleep.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import TemperaturePeriodChart from '@/components/TemperaturePeriodChart.vue'
+import { requestErrorMessage } from '@/lib/api'
+import { downloadBlob } from '@/lib/downloadBlob'
 import {
   summarizeSleepStats,
   summarizeFeedStats,
@@ -279,7 +281,7 @@ const comparisonTiles = computed(() => {
       label: t('stats.sleep.title'),
       value: `${formatDelta(comparison.sleepHours.delta, 1)} h`,
       delta: comparison.sleepHours.delta,
-      colorClass: 'text-sleep',
+      colorClass: 'text-sleep-ink',
     })
   }
   if (enabledCategories.value.includes('feed')) {
@@ -288,7 +290,7 @@ const comparisonTiles = computed(() => {
       label: t('stats.feed.title'),
       value: formatDelta(comparison.feedCount.delta),
       delta: comparison.feedCount.delta,
-      colorClass: 'text-feed',
+      colorClass: 'text-feed-ink',
     })
   }
   if (enabledCategories.value.includes('diaper')) {
@@ -297,7 +299,7 @@ const comparisonTiles = computed(() => {
       label: t('stats.diaper.title'),
       value: formatDelta(comparison.diaperCount.delta),
       delta: comparison.diaperCount.delta,
-      colorClass: 'text-diaper',
+      colorClass: 'text-diaper-ink',
     })
   }
   return tiles
@@ -560,20 +562,15 @@ async function onExportPdf(mode: StatsExportMode) {
             },
           )
     const blob = await babies.exportStatsPdf(payload)
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = mode === 'summary' ? 'resumen-consulta.pdf' : 'estadisticas.pdf'
-    link.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(blob, mode === 'summary' ? 'resumen-consulta.pdf' : 'estadisticas.pdf')
     justExported.value = true
     feedback.downloadDone()
     clearTimeout(justExportedTimer)
     justExportedTimer = setTimeout(() => {
       justExported.value = false
     }, 1400)
-  } catch {
-    toast.show(t('stats.exportError'), 'error')
+  } catch (error) {
+    toast.show(requestErrorMessage(error, t('stats.exportError')), 'error')
   } finally {
     exporting.value = false
   }
@@ -641,6 +638,7 @@ async function onExportPdf(mode: StatsExportMode) {
 
     <div
       v-if="loading"
+      role="status"
       class="flex flex-1 flex-col items-center justify-center gap-4 text-text-muted"
     >
       <AppMark full wiggle-toes beat-heart :size="72" />
@@ -902,7 +900,7 @@ async function onExportPdf(mode: StatsExportMode) {
               {{ formatLongestSleepDate(sleepStats.longestSleep.date) }}
             </div>
           </div>
-          <div class="text-lg font-bold tabular-nums text-sleep">
+          <div class="text-lg font-bold tabular-nums text-sleep-ink">
             {{ formatMinutes(sleepStats.longestSleep.minutes) }}
           </div>
         </div>
@@ -1021,7 +1019,7 @@ async function onExportPdf(mode: StatsExportMode) {
           class="flex items-center justify-between rounded-xl bg-surface-sunken p-3"
         >
           <div class="text-xs text-text-muted">{{ t('stats.diaper.lastPoopLabel') }}</div>
-          <div class="text-lg font-bold tabular-nums text-diaper">
+          <div class="text-lg font-bold tabular-nums text-diaper-ink">
             {{ formatSince(lastPoopAt) }}
           </div>
         </div>
@@ -1045,7 +1043,7 @@ async function onExportPdf(mode: StatsExportMode) {
           </div>
           <div v-if="temperatureStats.max" class="rounded-xl bg-surface-sunken p-3">
             <div class="text-xs text-text-muted">{{ t('stats.temperature.maxLabel') }}</div>
-            <div class="text-lg font-bold tabular-nums text-temperature">
+            <div class="text-lg font-bold tabular-nums text-temperature-ink">
               {{ formatCelsius(temperatureStats.max.celsius, dateLocale) }}
             </div>
             <div class="text-[0.68rem] text-text-muted">
@@ -1156,7 +1154,7 @@ async function onExportPdf(mode: StatsExportMode) {
                 <span class="text-xs text-text-muted">{{ t(metric.titleKey) }}</span>
                 <span
                   v-if="metric.stat.latestPercentile !== null"
-                  class="text-xs font-semibold text-growth"
+                  class="text-xs font-semibold text-growth-ink"
                 >
                   {{
                     t('stats.growth.percentile', {

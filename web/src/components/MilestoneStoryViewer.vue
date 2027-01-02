@@ -27,6 +27,16 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+// Un hito no se puede recuperar (su foto se borra del todo): a diferencia del resto de
+// registros, que tienen "Deshacer", aquí se pregunta antes.
+const confirmingDelete = ref(false)
+watch(
+  () => props.milestone.id,
+  () => {
+    confirmingDelete.value = false
+  },
+)
+
 // A small burst of particles the moment a like actually lands - watching
 // the prop itself (not the click) means it fires once the store's
 // `toggleMilestoneLike()` round-trip really confirms it, not before, and
@@ -300,7 +310,34 @@ function onTouchEnd(event: TouchEvent) {
           }}</span>
         </div>
 
-        <div class="mt-1 flex gap-3">
+        <div v-if="confirmingDelete" role="alert" class="mt-1 flex flex-col gap-3">
+          <p class="text-sm font-semibold">
+            {{
+              t(
+                milestone.photo_url
+                  ? 'dashboard.milestones.deleteConfirmPhoto'
+                  : 'dashboard.milestones.deleteConfirm',
+              )
+            }}
+          </p>
+          <div class="flex gap-3">
+            <button
+              type="button"
+              class="min-h-11 flex-1 rounded-xl bg-[#b3453f] px-4 font-bold text-white"
+              @click="emit('delete')"
+            >
+              {{ t('common.delete') }}
+            </button>
+            <button
+              type="button"
+              class="min-h-11 flex-1 rounded-xl bg-white/15 px-4 font-bold text-white"
+              @click="confirmingDelete = false"
+            >
+              {{ t('common.cancel') }}
+            </button>
+          </div>
+        </div>
+        <div v-else class="mt-1 flex gap-3">
           <button type="button" class="btn-primary flex-1" @click="emit('edit')">
             {{ t('common.edit') }}
           </button>
@@ -308,7 +345,7 @@ function onTouchEnd(event: TouchEvent) {
             type="button"
             class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 text-white/80"
             :aria-label="t('common.delete')"
-            @click="emit('delete')"
+            @click="confirmingDelete = true"
           >
             <svg
               viewBox="0 0 24 24"

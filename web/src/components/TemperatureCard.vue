@@ -93,7 +93,7 @@ const thresholdY = computed(() => yFor(FEVER_THRESHOLD_CELSIUS))
       <button
         v-press
         type="button"
-        class="rounded-full bg-temperature/15 px-3 py-1.5 text-xs font-bold text-temperature"
+        class="rounded-full bg-temperature/15 px-3 py-1.5 text-xs font-bold text-temperature-ink"
         @click="emit('add')"
       >
         {{ t('dashboard.temperatureCard.add') }}
@@ -159,7 +159,7 @@ const thresholdY = computed(() => yFor(FEVER_THRESHOLD_CELSIUS))
 
     <p
       v-if="showInfantWarning"
-      class="rounded-xl bg-danger/10 px-3 py-2 text-xs font-semibold text-danger"
+      class="rounded-xl bg-danger/10 px-3 py-2 text-xs font-semibold text-danger-ink"
       role="note"
     >
       {{ t('dashboard.temperatureCard.infantWarning') }}

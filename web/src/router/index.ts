@@ -1,16 +1,21 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { inviteCodeFrom, inviteHash } from '@/lib/inviteLink'
 import { installViewTransitions } from '@/lib/viewTransition'
 
 declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
     guestOnly?: boolean
+    /** Clave del texto con el título de la pestaña (App.vue); sin ella, solo "PequeDex". */
+    title?: string
   }
 }
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  // Cada pantalla empieza por arriba; al volver atrás, donde se estaba.
+  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
   routes: [
     {
       path: '/',
@@ -28,25 +33,25 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),
-      meta: { guestOnly: true },
+      meta: { title: 'auth.login.title', guestOnly: true },
     },
     {
       path: '/register',
       name: 'register',
       component: () => import('@/views/RegisterView.vue'),
-      meta: { guestOnly: true },
+      meta: { title: 'auth.register.title', guestOnly: true },
     },
     {
       path: '/forgot-password',
       name: 'forgot-password',
       component: () => import('@/views/ForgotPasswordView.vue'),
-      meta: { guestOnly: true },
+      meta: { title: 'auth.forgotPassword.title', guestOnly: true },
     },
     {
       path: '/reset-password',
       name: 'reset-password',
       component: () => import('@/views/ResetPasswordView.vue'),
-      meta: { guestOnly: true },
+      meta: { title: 'auth.resetPassword.title', guestOnly: true },
     },
     {
       // El enlace del correo de confirmación: se abre con o sin sesión (a veces
@@ -54,48 +59,54 @@ const router = createRouter({
       path: '/verify-email',
       name: 'verify-email',
       component: () => import('@/views/VerifyEmailView.vue'),
+      meta: { title: 'auth.verifyEmail.title' },
     },
     {
       path: '/contracciones',
       name: 'contractions',
       component: () => import('@/views/ContractionsView.vue'),
-      meta: { requiresAuth: true },
+      meta: { title: 'contractions.title', requiresAuth: true },
     },
     {
       path: '/sonidos',
       name: 'sounds',
       component: () => import('@/views/SoundsView.vue'),
-      meta: { requiresAuth: true },
+      meta: { title: 'sounds.title', requiresAuth: true },
     },
     {
       path: '/estadisticas',
       name: 'stats',
       component: () => import('@/views/StatsView.vue'),
-      meta: { requiresAuth: true },
+      meta: { title: 'stats.title', requiresAuth: true },
     },
     {
       path: '/vacunas',
       name: 'vaccinations',
       component: () => import('@/views/VaccinationsView.vue'),
-      meta: { requiresAuth: true },
+      meta: { title: 'vaccinations.title', requiresAuth: true },
     },
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
       component: () => import('@/views/NotFoundView.vue'),
+      meta: { title: 'notFound.title' },
     },
   ],
 })
 
 router.beforeEach((to) => {
   const auth = useAuthStore()
+  // Un enlace de invitación vale con y sin sesión: sin ella lleva al registro con el
+  // código puesto, y con ella a unirse desde el panel (ver DashboardView.vue).
+  const invite = inviteCodeFrom(to)
+  const hash = invite ? inviteHash(invite) : ''
 
-  if (to.meta.requiresAuth && !auth.isAuthenticated) {
-    return { name: 'welcome' }
+  if (!auth.isAuthenticated && (to.meta.requiresAuth || (to.name === 'welcome' && invite))) {
+    return { name: invite ? 'register' : 'welcome', hash }
   }
 
   if (to.meta.guestOnly && auth.isAuthenticated) {
-    return { name: 'dashboard' }
+    return { name: 'dashboard', hash }
   }
 })
 

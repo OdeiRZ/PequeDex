@@ -9,6 +9,7 @@ import { useDateLocale } from '@/composables/useDateLocale'
 import { useScreenWakeLock } from '@/composables/useScreenWakeLock'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ContractionTimeline from '@/components/ContractionTimeline.vue'
+import { downloadBlob } from '@/lib/downloadBlob'
 import {
   nowForInput,
   toLocalInputValue,
@@ -357,12 +358,7 @@ async function onExportPdf() {
   exporting.value = true
   try {
     const blob = await babies.exportContractionsPdf()
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'contracciones.pdf'
-    link.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(blob, 'contracciones.pdf')
     justExported.value = true
     feedback.downloadDone()
     // Cleared and rescheduled rather than left to fire unconditionally -

@@ -47,6 +47,18 @@
   --temperature-strong: #b1583a;
   --warning-strong: #9e6428;
 
+  /* Y tonos "tinta", para TEXTO del color de la categoría: los de arriba se quedaban en
+     2,2-4,2:1 sobre las tarjetas teñidas. Calculados para dar al menos 4,6:1 sobre todos
+     los fondos de la app, también sobre su propio tinte al 15 %. */
+  --feed-ink: #845925;
+  --sleep-ink: #595888;
+  --diaper-ink: #4e665b;
+  --growth-ink: #8a4b59;
+  --milestone-ink: #755f1d;
+  --temperature-ink: #934a30;
+  --danger-ink: #9e3d38;
+  --warning-ink: #855421;
+
   --sound-white-noise: #6b7280;
   --sound-rain: #3f72a6;
   --sound-heartbeat: #c94f63;
@@ -79,6 +91,14 @@
     --temperature: #e48a6c;
     --danger: #e0837c;
     --warning: #e0a85c;
+    --feed-ink: #dea45d;
+    --sleep-ink: #a7a5d7;
+    --diaper-ink: #94b7a6;
+    --growth-ink: #e39aa9;
+    --milestone-ink: #d9b654;
+    --temperature-ink: #e89a81;
+    --danger-ink: #e59993;
+    --warning-ink: #e0a85c;
 
     --sound-white-noise: #9aa3b2;
     --sound-rain: #7ea8dd;
@@ -110,6 +130,14 @@
   --temperature: #e48a6c;
   --danger: #e0837c;
   --warning: #e0a85c;
+  --feed-ink: #dea45d;
+  --sleep-ink: #a7a5d7;
+  --diaper-ink: #94b7a6;
+  --growth-ink: #e39aa9;
+  --milestone-ink: #d9b654;
+  --temperature-ink: #e89a81;
+  --danger-ink: #e59993;
+  --warning-ink: #e0a85c;
 
   --sound-white-noise: #9aa3b2;
   --sound-rain: #7ea8dd;
@@ -222,6 +250,14 @@
   --color-milestone-strong: var(--milestone-strong);
   --color-temperature-strong: var(--temperature-strong);
   --color-warning-strong: var(--warning-strong);
+  --color-feed-ink: var(--feed-ink);
+  --color-sleep-ink: var(--sleep-ink);
+  --color-diaper-ink: var(--diaper-ink);
+  --color-growth-ink: var(--growth-ink);
+  --color-milestone-ink: var(--milestone-ink);
+  --color-temperature-ink: var(--temperature-ink);
+  --color-danger-ink: var(--danger-ink);
+  --color-warning-ink: var(--warning-ink);
   --color-sound-white-noise: var(--sound-white-noise);
   --color-sound-rain: var(--sound-rain);
   --color-sound-heartbeat: var(--sound-heartbeat);
@@ -340,6 +376,19 @@ body::before {
 /* Shared form/button treatment, reused across auth forms and the
    dashboard's quick-log sheets - kept as component classes instead of
    repeating the same long utility strings on every input. */
+/* El mismo anillo de foco en toda la app, solo al moverse con el teclado. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* Recibe el foco por código (el título de la pantalla, el panel de una hoja), no con Tab. */
+  [tabindex='-1']:focus {
+    outline: none;
+  }
+}
+
 @layer components {
   .field-label {
     display: block;

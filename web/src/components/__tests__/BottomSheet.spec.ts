@@ -37,6 +37,35 @@ describe('BottomSheet', () => {
     expect(backdrop().hasAttribute('inert')).toBe(true)
   })
 
+  it('mounts its content the first time it opens, and keeps it from then on', async () => {
+    const wrapper = mount(BottomSheet, {
+      props: { open: false },
+      slots: { default: '<p id="content">Hola</p>' },
+    })
+    wrappers.push(wrapper)
+    const content = () => document.querySelector('#content')
+    expect(content()).toBeNull()
+
+    await wrapper.setProps({ open: true })
+    expect(content()).not.toBeNull()
+    await wrapper.setProps({ open: false })
+    expect(content()).not.toBeNull()
+  })
+
+  it('takes its name and the focus also when it is open from the start', async () => {
+    const wrapper = mount(BottomSheet, {
+      props: { open: true },
+      slots: { default: '<h3>Añadir un bebé</h3>' },
+      attachTo: document.body,
+    })
+    wrappers.push(wrapper)
+    await wrapper.vm.$nextTick()
+    const dialog = document.querySelector('[role="dialog"]')!
+    const title = document.getElementById(dialog.getAttribute('aria-labelledby')!)
+    expect(title?.textContent).toBe('Añadir un bebé')
+    expect(document.activeElement).toBe(dialog)
+  })
+
   it('locks body scroll while open and restores it on close', async () => {
     const wrapper = mountSheet(false)
 

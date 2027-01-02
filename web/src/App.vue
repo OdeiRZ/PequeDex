@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute } from 'vue-router'
 import { apiClient } from '@/lib/api'
 import { startBackgroundSync, type BackgroundSync } from '@/lib/backgroundSync'
+import { focusContent } from '@/lib/focusContent'
 import { watchOtherTabs } from '@/lib/otherTabs'
 import { useAuthStore } from '@/stores/auth'
 import { useBabiesStore } from '@/stores/babies'
@@ -40,7 +41,7 @@ onMounted(() => {
 // inmediato al volver la conexión o la app (lib/backgroundSync.ts).
 const babies = useBabiesStore()
 const toast = useToastStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const pendingWrites = usePendingWritesStore()
 const pendingCount = computed(
   () => babies.offlineQueue.length + babies.offlineUpdates.length + pendingWrites.count,
@@ -106,6 +107,25 @@ watch(
 
 onUnmounted(stopSync)
 
+// Cada pantalla con su título: es lo que se lee en la pestaña y en el historial, y lo
+// primero que dice un lector de pantalla.
+watch(
+  [() => route.meta.title, locale],
+  ([title]) => {
+    document.title = title ? `${t(title)} · PequeDex` : 'PequeDex'
+  },
+  { immediate: true },
+)
+
+// `post`: con la pantalla nueva ya pintada. Al abrir la app no hay nada que mover.
+watch(
+  () => route.name,
+  (_now, before) => {
+    if (before) focusContent()
+  },
+  { flush: 'post' },
+)
+
 // Con otra pestaña abierta: la cola es la misma para las dos. Si allí se cerró la sesión
 // (o entró otra cuenta), esta se recarga: lo que enseña ya no es de quien la usa.
 onUnmounted(
@@ -135,6 +155,13 @@ onUnmounted(
 
 <template>
   <div class="relative mx-auto flex min-h-screen max-w-md flex-col overflow-x-clip bg-bg text-text">
+    <!-- Solo se ve al llegar con el teclado. -->
+    <a
+      href="#contenido"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:bg-surface focus:px-4 focus:py-3 focus:font-semibold focus:shadow-lg"
+      @click.prevent="focusContent"
+      >{{ t('common.skipToContent') }}</a
+    >
     <!-- Not shown on WelcomeView - it carries its own "Iniciar sesión"
          pill and brand mark over the animated hero, and the sticky
          header's own bg-bg bar would clip that background at the top of

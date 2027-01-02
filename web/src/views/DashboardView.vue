@@ -58,6 +58,7 @@ import { milestoneCategories, milestoneCategoryEmoji } from '@/lib/milestoneCate
 import { nowForInput, toLocalInputValue, toUtcIso } from '@/lib/datetimeInput'
 import { FEED_DURATION_OPTIONS, feedDurationLabel, feedMinutesForElapsed } from '@/lib/feedDuration'
 import { feedDefaults } from '@/lib/feedDefaults'
+import { inviteCodeFromHash } from '@/lib/inviteLink'
 import { DIAPER_SIZES } from '@/lib/diaperSize'
 import { waitAtMost } from '@/lib/waitAtMost'
 import { getBabyAge } from '@/lib/babyAge'
@@ -365,6 +366,32 @@ function readShortcutFromUrl() {
   pendingShortcut = SHORTCUT_SHEETS[wanted as keyof typeof SHORTCUT_SHEETS] ?? null
 }
 
+// Enlace de invitación abierto con la sesión iniciada (lib/inviteLink.ts): se ofrece
+// unirse con el código ya puesto, sin hacerlo sola. Como el atajo, se quita de la URL.
+let pendingInvite: string | null = null
+const joiningByInvite = ref(false)
+
+function readInviteFromUrl() {
+  const url = new URL(window.location.href)
+  const code = inviteCodeFromHash(url.hash)
+  if (code === null) return
+
+  url.hash = ''
+  window.history.replaceState(window.history.state, '', url)
+  pendingInvite = code
+}
+
+function openPendingInvite() {
+  const code = pendingInvite
+  pendingInvite = null
+  // Quien abre su propio enlace ya cuida de ese bebé: no hay nada que ofrecer.
+  if (!code || babies.babies.some((baby) => baby.invite_code === code.toUpperCase())) return
+
+  if (babies.current) openSheet('addBaby')
+  joiningByInvite.value = true
+  inviteCodeInput.value = code
+}
+
 function openPendingShortcut() {
   if (!pendingShortcut || !babies.current) return
 
@@ -378,6 +405,7 @@ async function initDashboard() {
   loadError.value = false
 
   readShortcutFromUrl()
+  readInviteFromUrl()
   openPendingShortcut()
 
   // En paralelo con `/babies`: el bebé ya se sabe (el de la foto guardada, o
@@ -396,6 +424,7 @@ async function initDashboard() {
   }
 
   openPendingShortcut()
+  openPendingInvite()
 
   if (babies.current) {
     // loadBabyData() itself only has a `finally` (its two other callers,
@@ -692,6 +721,7 @@ function openSheet(sheet: Exclude<Sheet, null>) {
   } else if (sheet === 'addBaby') {
     addBabyWizardRef.value?.reset()
     inviteCodeInput.value = ''
+    joiningByInvite.value = false
     joinError.value = null
   }
 
@@ -2192,8 +2222,10 @@ const sleepPredictionDue = computed(() => {
           <BabyOnboardingWizard :date-locale="dateLocale" @created="onBabyWizardCreated" />
         </section>
 
-        <section class="card flex flex-col gap-4 p-5">
-          <h2 class="font-display text-lg font-bold">{{ t('dashboard.onboarding.joinTitle') }}</h2>
+        <section class="card flex flex-col gap-4 p-5" :class="joiningByInvite && 'order-first'">
+          <h2 class="font-display text-lg font-bold">
+            {{ t(`dashboard.onboarding.${joiningByInvite ? 'invitedTitle' : 'joinTitle'}`) }}
+          </h2>
           <form class="flex flex-col gap-4" @submit.prevent="onJoinBaby">
             <div>
               <label for="invite-code" class="field-label">{{
@@ -2637,7 +2669,7 @@ const sleepPredictionDue = computed(() => {
                     >
                       <button
                         type="button"
-                        class="flex shrink-0 items-center gap-1 rounded-full bg-surface/70 px-3 py-1.5 text-xs font-bold text-sleep"
+                        class="flex shrink-0 items-center gap-1 rounded-full bg-surface/70 px-3 py-1.5 text-xs font-bold text-sleep-ink"
                         @click="onFinishSleep(item.entry.data)"
                       >
                         {{ t('dashboard.timeline.finishSleep') }}
@@ -2649,7 +2681,7 @@ const sleepPredictionDue = computed(() => {
                     >
                       <button
                         type="button"
-                        class="flex shrink-0 items-center gap-1 rounded-full bg-surface/70 px-3 py-1.5 text-xs font-bold text-feed"
+                        class="flex shrink-0 items-center gap-1 rounded-full bg-surface/70 px-3 py-1.5 text-xs font-bold text-feed-ink"
                         @click="onFinishFeed(item.entry.data)"
                       >
                         {{ t('dashboard.timeline.finishFeed') }}
@@ -3272,7 +3304,7 @@ const sleepPredictionDue = computed(() => {
                   class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors"
                   :class="
                     milestoneCategory === category
-                      ? 'border-milestone bg-milestone/15 text-milestone'
+                      ? 'border-milestone bg-milestone/15 text-milestone-ink'
                       : 'border-border text-text-muted'
                   "
                   :aria-pressed="milestoneCategory === category"
@@ -3600,6 +3632,8 @@ const sleepPredictionDue = computed(() => {
             <div
               v-for="day in vitaminDRecentDosesByDate"
               :key="day.date"
+              role="group"
+              :aria-label="formatDoseDate(day.date)"
               class="flex items-center justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-1.5 text-sm"
             >
               <span>{{ formatDoseDate(day.date) }}</span>
@@ -3608,6 +3642,7 @@ const sleepPredictionDue = computed(() => {
                   type="button"
                   class="rounded-lg px-2 py-1 text-xs font-semibold disabled:opacity-60"
                   :class="day.given === true ? 'bg-growth-strong text-white' : 'text-text-muted'"
+                  :aria-pressed="day.given === true"
                   :disabled="savingVitaminDDoseDate === day.date"
                   @click="onToggleVitaminDDose(day.date, true)"
                 >
@@ -3617,6 +3652,7 @@ const sleepPredictionDue = computed(() => {
                   type="button"
                   class="rounded-lg px-2 py-1 text-xs font-semibold disabled:opacity-60"
                   :class="day.given !== true ? 'bg-danger text-surface' : 'text-text-muted'"
+                  :aria-pressed="day.given !== true"
                   :disabled="savingVitaminDDoseDate === day.date"
                   @click="onToggleVitaminDDose(day.date, false)"
                 >
@@ -3629,10 +3665,14 @@ const sleepPredictionDue = computed(() => {
 
         <BottomSheet :open="activeSheet === 'addBaby'" @update:open="closeSheet">
           <h3 class="mb-4 font-display text-base font-bold">
-            {{ t('dashboard.babySettings.addAnotherBaby') }}
+            {{
+              joiningByInvite
+                ? t('dashboard.onboarding.invitedTitle')
+                : t('dashboard.babySettings.addAnotherBaby')
+            }}
           </h3>
 
-          <section>
+          <section v-if="!joiningByInvite">
             <BabyOnboardingWizard
               ref="addBabyWizardRef"
               :date-locale="dateLocale"
@@ -3640,8 +3680,11 @@ const sleepPredictionDue = computed(() => {
             />
           </section>
 
-          <section class="mt-6 flex flex-col gap-4 border-t border-border pt-5">
-            <h4 class="font-display text-sm font-bold">
+          <section
+            class="flex flex-col gap-4"
+            :class="!joiningByInvite && 'mt-6 border-t border-border pt-5'"
+          >
+            <h4 v-if="!joiningByInvite" class="font-display text-sm font-bold">
               {{ t('dashboard.onboarding.joinTitle') }}
             </h4>
             <form class="flex flex-col gap-4" @submit.prevent="onJoinBaby">

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { downloadBlob } from '@/lib/downloadBlob'
 import { shrinkPhoto } from '@/lib/shrinkPhoto'
 import { useAuthStore } from '@/stores/auth'
 import type { DiaperSize, TemperatureMethod } from '@/stores/babies'
@@ -158,12 +159,7 @@ async function onExportData() {
 
   try {
     const blob = await auth.exportData()
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'pequedex-datos.json'
-    link.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(blob, 'pequedex-datos.json')
     exportedData.value = true
   } catch (error) {
     toast.show(requestErrorMessage(error, t('profile.yourData.exportError')), 'error')

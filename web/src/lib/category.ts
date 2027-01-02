@@ -24,6 +24,17 @@ export const categoryText: Record<Category, string> = {
   temperature: 'text-temperature',
 }
 
+// Para TEXTO del color de la categoría (los de arriba son para iconos, que se conforman
+// con 3:1): los tonos "tinta" de assets/base.css, legibles sobre cualquier fondo.
+export const categoryInk: Record<Category, string> = {
+  feed: 'text-feed-ink',
+  sleep: 'text-sleep-ink',
+  diaper: 'text-diaper-ink',
+  growth: 'text-growth-ink',
+  milestone: 'text-milestone-ink',
+  temperature: 'text-temperature-ink',
+}
+
 export const categoryBg: Record<Category, string> = {
   feed: 'bg-feed/15',
   sleep: 'bg-sleep/15',

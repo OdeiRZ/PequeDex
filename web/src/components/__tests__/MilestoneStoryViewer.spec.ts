@@ -129,4 +129,25 @@ describe('MilestoneStoryViewer', () => {
 
     expect(dialog().getAttribute('aria-label')).toBe('Primer paso')
   })
+
+  it('asks before deleting, because a milestone cannot be brought back', async () => {
+    const wrapper = mountViewer()
+    const press = async (label: string) => {
+      const button = [...dialog().querySelectorAll('button')].find(
+        (b) => (b.getAttribute('aria-label') ?? b.textContent!.trim()) === label,
+      )!
+      button.click()
+      await wrapper.vm.$nextTick()
+    }
+    await press('Borrar')
+    expect(wrapper.emitted('delete')).toBeUndefined()
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toContain('No se puede deshacer')
+
+    await press('Cancelar')
+    expect(dialog().querySelector('[role="alert"]')).toBeNull()
+
+    await press('Borrar')
+    await press('Borrar')
+    expect(wrapper.emitted('delete')).toHaveLength(1)
+  })
 })

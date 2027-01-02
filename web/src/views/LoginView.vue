@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { connectionErrorMessage } from '@/lib/api'
 import PasswordField from '@/components/PasswordField.vue'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const { t } = useI18n()
 
@@ -21,7 +22,8 @@ async function onSubmit() {
 
   try {
     await auth.login({ email: email.value, password: password.value })
-    router.push({ name: 'dashboard' })
+    // El fragmento puede traer un código de invitación (lib/inviteLink.ts).
+    router.push({ name: 'dashboard', hash: route.hash })
   } catch (err) {
     error.value = connectionErrorMessage(err) ?? t('auth.login.error')
   } finally {
@@ -67,9 +69,11 @@ async function onSubmit() {
 
     <p class="text-center text-sm text-text-muted">
       {{ t('auth.login.noAccount') }}
-      <RouterLink :to="{ name: 'register' }" class="font-semibold text-brand-text">{{
-        t('auth.login.registerLink')
-      }}</RouterLink>
+      <RouterLink
+        :to="{ name: 'register', hash: route.hash }"
+        class="font-semibold text-brand-text"
+        >{{ t('auth.login.registerLink') }}</RouterLink
+      >
     </p>
   </main>
 </template>

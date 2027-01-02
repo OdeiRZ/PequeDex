@@ -72,10 +72,10 @@ function formatDateTime(at: string): string {
 }
 
 const STATUS_CLASSES: Record<VaccinationStatus, string> = {
-  given: 'bg-growth/15 text-growth',
+  given: 'bg-growth/15 text-growth-ink',
   optional: 'bg-surface-sunken text-text-muted',
-  overdue: 'bg-danger/15 text-danger',
-  upcoming: 'bg-warning/15 text-warning',
+  overdue: 'bg-danger/15 text-danger-ink',
+  upcoming: 'bg-warning/15 text-warning-ink',
   pending: 'bg-surface-sunken text-text-muted',
 }
 
@@ -151,6 +151,12 @@ const upcomingCheckups = computed(() =>
 )
 const pastCheckups = computed(() =>
   babies.checkups.filter((c) => new Date(c.scheduled_at).getTime() < Date.now()).reverse(),
+)
+const checkupGroups = computed(() =>
+  [
+    { label: t('vaccinations.checkups.upcoming'), items: upcomingCheckups.value },
+    { label: t('vaccinations.checkups.past'), items: pastCheckups.value },
+  ].filter((group) => group.items.length > 0),
 )
 
 const checkupSheetOpen = ref(false)
@@ -230,6 +236,7 @@ async function onDeleteCheckup() {
 
     <div
       v-if="loading"
+      role="status"
       class="flex flex-1 flex-col items-center justify-center gap-4 text-text-muted"
     >
       <AppMark full wiggle-toes beat-heart :size="72" />
@@ -336,26 +343,28 @@ async function onDeleteCheckup() {
         <p v-if="babies.checkups.length === 0" class="py-1 text-center text-sm text-text-muted">
           {{ t('vaccinations.checkups.empty') }}
         </p>
-        <button
-          v-for="checkup in [...upcomingCheckups, ...pastCheckups]"
-          :key="checkup.id"
-          type="button"
-          class="card-interactive flex items-center gap-3 rounded-xl bg-surface-sunken p-3 text-left"
-          :class="new Date(checkup.scheduled_at).getTime() < Date.now() && 'opacity-60'"
-          @click="openCheckup(checkup)"
-        >
-          <div class="min-w-0 flex-1">
-            <div class="text-sm font-semibold">
-              {{ checkup.reason || t('vaccinations.checkups.defaultReason') }}
+        <div v-for="group in checkupGroups" :key="group.label" class="flex flex-col gap-1.5">
+          <div class="text-xs font-semibold text-text-muted">{{ group.label }}</div>
+          <button
+            v-for="checkup in group.items"
+            :key="checkup.id"
+            type="button"
+            class="card-interactive flex items-center gap-3 rounded-xl bg-surface-sunken p-3 text-left"
+            @click="openCheckup(checkup)"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-semibold">
+                {{ checkup.reason || t('vaccinations.checkups.defaultReason') }}
+              </div>
+              <div v-if="checkup.notes" class="truncate text-xs text-text-muted">
+                {{ checkup.notes }}
+              </div>
             </div>
-            <div v-if="checkup.notes" class="truncate text-xs text-text-muted">
-              {{ checkup.notes }}
-            </div>
-          </div>
-          <span class="shrink-0 text-xs font-semibold tabular-nums text-text-muted">
-            {{ formatDateTime(checkup.scheduled_at) }}
-          </span>
-        </button>
+            <span class="shrink-0 text-xs font-semibold tabular-nums text-text-muted">
+              {{ formatDateTime(checkup.scheduled_at) }}
+            </span>
+          </button>
+        </div>
         <button type="button" class="btn-ghost" @click="openCheckup(null)">
           {{ t('vaccinations.checkups.add') }}
         </button>

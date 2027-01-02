@@ -79,7 +79,7 @@ function hoursLabel(hours: number): string {
           class="group flex h-full flex-1 flex-col items-center justify-end gap-1"
         >
           <span
-            class="text-[0.6rem] tabular-nums text-text-muted transition-[color,transform] duration-150 group-hover:scale-110 group-hover:text-sleep group-hover:font-bold"
+            class="text-[0.6rem] tabular-nums text-text-muted transition-[color,transform] duration-150 group-hover:scale-110 group-hover:text-sleep-ink group-hover:font-bold"
           >
             {{ hoursLabel(day.hours) }}
           </span>
@@ -98,7 +98,9 @@ function hoursLabel(hours: number): string {
           <span
             class="text-[0.62rem] capitalize transition-colors duration-150"
             :class="
-              isToday(day.date) ? 'font-bold text-sleep' : 'text-text-muted group-hover:text-text'
+              isToday(day.date)
+                ? 'font-bold text-sleep-ink'
+                : 'text-text-muted group-hover:text-text'
             "
           >
             {{ dayLabel(day.date) }}

@@ -3,6 +3,7 @@ export default {
     name: 'PequeDex',
   },
   common: {
+    skipToContent: 'Skip to content',
     loading: 'Loading...',
     loadError: 'Could not load. The API may be waking up after a while idle.',
     networkError: 'No connection. Check your network and try again.',
@@ -51,6 +52,8 @@ export default {
       password: 'Password',
       passwordConfirmation: 'Confirm password',
       inviteCode: 'Invitation code (optional)',
+      invited:
+        'You have been invited to care for a baby: you will join as soon as you create your account.',
       inviteCodeHint: 'If someone invited you to care for their baby, enter the code here.',
       submit: 'Create account',
       submitting: 'Creating account...',
@@ -242,6 +245,8 @@ export default {
     saveError: 'Could not save. Please try again.',
     deleteError: 'Could not delete. Please try again.',
     checkups: {
+      upcoming: 'Upcoming',
+      past: 'Past',
       title: 'Check-ups',
       empty: 'No check-ups yet. Add the next appointment when you get it.',
       add: '+ Add check-up',
@@ -400,11 +405,13 @@ export default {
     },
   },
   dashboard: {
+    actionBarLabel: 'Log an entry',
     pageTitle: 'Daily overview',
     onboarding: {
       name: 'Name (optional)',
       createError: 'Could not save. Please try again.',
       create: 'Get started',
+      invitedTitle: 'You have been invited to care for a baby',
       joinTitle: 'Or join with an invite code',
       inviteCode: 'Invite code',
       joinError: 'Invalid code.',
@@ -771,6 +778,8 @@ export default {
       previous: 'Previous milestone',
       next: 'Next milestone',
       close: 'Close',
+      deleteConfirm: 'Delete this milestone? This cannot be undone.',
+      deleteConfirmPhoto: 'Delete this milestone and its photo? This cannot be undone.',
       counter: '{current} of {total}',
     },
     babyDataMissing:

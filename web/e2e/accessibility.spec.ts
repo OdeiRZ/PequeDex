@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-import { createSession, signIn } from './session'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { API_URL } from './constants'
+import { createSession, signIn, type Session } from './session'
 
 // Accesibilidad (WCAG 2.1 AA) de las pantallas principales y de las hojas que
 // más se usan, en tema claro y oscuro, con axe en un Chrome real. La auditoría
@@ -35,36 +36,108 @@ async function violations(page: Page, only?: string): Promise<string[]> {
   )
 }
 
+/** Un bebé con un poco de todo: sin registros, media pantalla no llega a pintarse. */
+async function fillDiary(request: APIRequestContext, { babyId, authHeaders }: Session) {
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+  const day = (days: number) => ago(days * 24).slice(0, 10)
+  const posts: [string, Record<string, unknown>][] = [
+    ['feeds', { type: 'pecho', side: 'izquierdo', milk_type: 'leche', started_at: ago(3) }],
+    ['feeds', { type: 'biberon', amount_ml: 90, started_at: ago(6), notes: 'Con hipo' }],
+    ['sleeps', { started_at: ago(5), ended_at: ago(4) }],
+    ['diaper-changes', { type: 'sucio', residue_color: 'meconio', changed_at: ago(2) }],
+    ['temperatures', { celsius: 38.2, method: 'axila', measured_at: ago(1) }],
+    ['milestones', { title: 'Primera sonrisa', achieved_at: ago(30) }],
+    ['checkups', { scheduled_at: ago(200), reason: 'Revisión del mes', notes: 'Todo bien' }],
+    ['checkups', { scheduled_at: ago(-200), reason: 'Revisión de los 2 meses' }],
+    ...[2, 9, 16, 23].map((days, index): [string, Record<string, unknown>] => [
+      'growth-measurements',
+      { measured_at: day(days), weight_grams: 4400 - index * 200, height_cm: 54 - index },
+    ]),
+  ]
+  const url = `${API_URL}/babies/${babyId}`
+  const headers = authHeaders
+  const responses = [
+    await request.put(`${url}/vaccinations/settings`, {
+      data: { vaccinations_enabled: true, region: 'madrid' },
+      headers,
+    }),
+    await request.put(`${url}/vitamin-d-schedule`, {
+      data: { enabled: true, start_date: day(10), end_date: day(-300) },
+      headers,
+    }),
+  ]
+  for (const [path, data] of posts) {
+    responses.push(await request.post(`${url}/${path}`, { data, headers }))
+  }
+  for (const response of responses) {
+    expect(response.ok(), `${response.url()} ${await response.text()}`).toBeTruthy()
+  }
+}
+
 for (const scheme of ['light', 'dark'] as const) {
-  test(`main screens and sheets pass axe in the ${scheme} theme`, async ({ page, request }) => {
+  test(`main screens pass axe in the ${scheme} theme`, async ({ page, request }) => {
     test.setTimeout(150_000)
     const session = await createSession(request)
+    await fillDiary(request, session)
     await signIn(page, session)
     await page.emulateMedia({ colorScheme: scheme })
 
     const found: string[] = []
-    const check = async (where: string, only?: string) => {
-      found.push(...(await violations(page, only)).map((v) => `${where} → ${v}`))
-    }
-
     for (const screen of SCREENS) {
       await page.goto(screen)
       await expect(page.locator('main')).toBeVisible({ timeout: SLOW_FIRST_LOAD_MS })
       await page.waitForLoadState('networkidle')
-      await check(screen)
+      found.push(...(await violations(page)).map((v) => `${screen} → ${v}`))
     }
 
-    await page.goto('./?atajo=toma')
-    await expect(page.locator(OPEN_SHEET)).toHaveCount(1, {
-      timeout: SLOW_FIRST_LOAD_MS,
-    })
-    await check('hoja "+ Toma"', OPEN_SHEET)
+    expect(found).toEqual([])
+  })
+
+  test(`the sheets pass axe in the ${scheme} theme`, async ({ page, request }) => {
+    test.setTimeout(150_000)
+    const session = await createSession(request)
+    await fillDiary(request, session)
+    await signIn(page, session)
+    await page.emulateMedia({ colorScheme: scheme })
 
     await page.goto('./')
-    await page.getByRole('button', { name: 'Tu cuenta' }).click()
-    await expect(page.locator(OPEN_SHEET)).toHaveCount(1)
-    await check('"Tu cuenta"', OPEN_SHEET)
+    const found: string[] = []
+    await page.getByRole('button', { name: /^Hoy con/ }).click({ timeout: SLOW_FIRST_LOAD_MS })
+    await page.getByRole('button', { name: 'Generar otro' }).click()
+    found.push(...(await violations(page)).map((v) => `invitación → ${v}`))
 
+    const openers = [
+      /^\+ Toma/,
+      /^\+ Sueño/,
+      /^\+ Pañal/,
+      /^\+ Hito/,
+      /^\+ Medida/,
+      'Ajustes del bebé',
+      'Tu cuenta',
+    ]
+    for (const name of openers) {
+      await page.getByRole('button', { name }).last().click({ timeout: SLOW_FIRST_LOAD_MS })
+      await expect(page.locator(OPEN_SHEET)).toHaveCount(1)
+      if (name === 'Tu cuenta') {
+        await page.getByRole('button', { name: /Sesiones abiertas/ }).click()
+        await expect(page.getByText('Este dispositivo')).toBeVisible()
+      }
+      found.push(...(await violations(page, OPEN_SHEET)).map((v) => `hoja "${name}" → ${v}`))
+      await page.keyboard.press('Escape')
+      await expect(page.locator(OPEN_SHEET)).toHaveCount(0)
+    }
+
+    expect(found).toEqual([])
+  })
+
+  test(`the screens before logging in pass axe in the ${scheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    const found: string[] = []
+    for (const screen of ['./bienvenida', './login', './register', './forgot-password']) {
+      await page.goto(screen)
+      await expect(page.locator('h1, main p').first()).toBeVisible({ timeout: SLOW_FIRST_LOAD_MS })
+      found.push(...(await violations(page)).map((v) => `${screen} → ${v}`))
+    }
     expect(found).toEqual([])
   })
 }

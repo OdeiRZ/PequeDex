@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import DashboardView from '@/views/DashboardView.vue'
+import BabyOnboardingWizard from '@/components/BabyOnboardingWizard.vue'
 import DailyRhythm from '@/components/DailyRhythm.vue'
 import TodaySummary from '@/components/TodaySummary.vue'
 import VitaminDReminderCard from '@/components/VitaminDReminderCard.vue'
@@ -420,6 +421,35 @@ describe('DashboardView', () => {
         expect.objectContaining({ side: 'izquierdo', notes: 'Con hipo' }),
         expect.anything(),
       )
+    })
+
+    describe('opened from an invite link', () => {
+      afterEach(() => window.history.replaceState(null, '', '/'))
+
+      it('offers to join with the code already in place, and cleans the URL', async () => {
+        window.history.replaceState(null, '', '/#invitacion=BBBB2222')
+        serve([])
+        const view = await mountDashboard()
+
+        expect(window.location.hash).toBe('')
+        expect(view.text()).toContain('Te han invitado a cuidar de un bebé')
+        expect(view.get<HTMLInputElement>('#add-invite-code').element.value).toBe('BBBB2222')
+        expect(view.findComponent(BabyOnboardingWizard).exists()).toBe(false)
+        expect(apiClient.post).not.toHaveBeenCalled()
+
+        vi.mocked(apiClient.post).mockResolvedValue(ok({ data: { ...ana, id: 2, name: 'Leo' } }))
+        await view.get('#add-invite-code').element.closest('form')!.requestSubmit()
+        await flushPromises()
+        expect(apiClient.post).toHaveBeenCalledWith('/babies/join', { invite_code: 'BBBB2222' })
+        expect(view.text()).toContain('Hoy con Leo')
+      })
+
+      it('has nothing to offer to someone already caring for that baby', async () => {
+        window.history.replaceState(null, '', `/#invitacion=${ana.invite_code}`)
+        serve([])
+        const view = await mountDashboard()
+        expect(view.find('#add-invite-code').exists()).toBe(false)
+      })
     })
 
     it('shows the latest growth measurements, and all of them on request', async () => {

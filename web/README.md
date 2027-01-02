@@ -95,7 +95,12 @@ solo comprueban producción, pero el de desarrollo también está limpio):
   propias, no mezcladas en la línea temporal): crear/borrar vuelve a
   pedir la lista entera. `createMilestone()` construye un `FormData` a
   mano en vez de mandar JSON porque la foto es un archivo real, no una
-  URL.
+  URL. Esa foto y la de perfil se reducen antes en el móvil (`lib/shrinkPhoto.ts`,
+  2048 px como máximo, en JPEG): las de 24 y 50 megapíxeles no cabían en la memoria
+  del servidor, que las rechazaba. Si el navegador no sabe abrirla se envía tal cual.
+- **Cambiar de bebé con una carga a medias**: cada respuesta se pinta solo si el bebé
+  por el que se preguntó sigue siendo el activo (`getForCurrentBaby()`); si no, los datos
+  de uno quedaban bajo el nombre del otro.
 - **Varios bebés por cuidador** (`babies.ts`, `src/lib/activeBaby.ts`)
   — el backend ya soportaba esto (`baby_user` es muchos-a-muchos), el
   hueco estaba en el frontend: `fetchCurrent()` cogía siempre
@@ -350,8 +355,8 @@ solo comprueban producción, pero el de desarrollo también está limpio):
   bebé" ya rechazaba salir como único cuidador (dejaría el bebé sin
   nadie vinculado — ver `api/README.md`), pero no ofrecía alternativa:
   la única salida real era compartir antes el código de invitación con
-  alguien más. Cuando ese intento falla, la propia hoja de ajustes
-  muestra ahora "Eliminar este bebé" justo debajo del error —
+  alguien más. Cuando el servidor lo rechaza por eso (422, no por falta de
+  conexión), la propia hoja de ajustes muestra ahora "Eliminar este bebé" justo debajo del error —
   `babies.remove()` → `DELETE /babies/{baby}`, mismo patrón de
   "detectar el 422 concreto y ofrecer la salida real" que ya usa
   `leaveError`.
@@ -2275,8 +2280,8 @@ cada una):
   tener menos días transcurridos, no porque el patrón real hubiera
   cambiado (bug real, corregido tras un reporte - la versión anterior
   sí comparaba contra la semana en curso y las tomas/pañales de la
-  semana salían en negativo sistemáticamente). `null` con menos de dos
-  semanas completas con dato.
+  semana salían en negativo sistemáticamente). Son siempre las dos últimas
+  del calendario, no las dos últimas con datos: `null` si falta alguna de ellas.
 - **Mapa de actividad semanal** (`summarizeActivityHeatmap()`) -
   rejilla 7×24 con la densidad combinada de toma+sueño+pañal,
   `ActivityHeatmap.vue`. Siempre devuelve las 168 celdas (una por

@@ -244,7 +244,8 @@ vendor/bin/phpstan analyse   # análisis estático (Larastan, nivel 5)
   expresa.
 - `Feed::ended_at` — existía en la tabla y el modelo desde el principio
   (mismo patrón que `Sleep`), pero sin usar desde el frontend hasta que
-  se le añadió `prohibited_unless:type,pecho` a su validación: la
+  se le añadió `prohibited_unless:type,pecho` a su validación (al cambiar una toma de
+  tipo, `FeedController::update()` vacía los campos que el nuevo no usa): la
   duración de una toma solo tiene sentido al pecho, no en biberón/sólido
   (nadie cronometra un biberón). El frontend (ver `web/README.md`) manda
   `started_at` + unos minutos elegidos de un selector, convertidos a un
@@ -344,9 +345,10 @@ vendor/bin/phpstan analyse   # análisis estático (Larastan, nivel 5)
   los megas de una foto de móvil), con GD puro. Aplica la orientación
   EXIF antes de recodificar (el Dockerfile instala la extensión `exif`):
   el móvil guarda la foto "tumbada" con una etiqueta de giro y, sin
-  aplicarla, saldría de lado. Devuelve `null` si no puede o no conviene
+  aplicarla, saldría de lado. Devuelve `null` si no puede
   procesarla (ilegible, más de 50 Mpx, sin memoria suficiente) y
-  `MilestoneController::storePhoto()` guarda entonces el original. Las
+  `MilestoneController::storePhoto()` responde entonces 422; la web la reduce
+  antes de enviarla para que no ocurra (`lib/shrinkPhoto.ts`). Las
   fotos subidas antes se reducen con `php artisan milestones:shrink-photos`
   (`App\Console\Commands\ShrinkMilestonePhotos`): sin `--apply` es una
   simulación; `--backup=<carpeta>` copia antes cada original a disco local
@@ -515,7 +517,8 @@ vendor/bin/phpstan analyse   # análisis estático (Larastan, nivel 5)
   contracción anterior calculado sobre la lista completa del bebé, no
   solo del día — así el primer registro de un día nuevo compara contra
   el último del día anterior, igual que la app de referencia que
-  inspiró esta funcionalidad. Devuelve el PDF inline
+  inspiró esta funcionalidad. Las horas salen en la zona del móvil (`tz`; sin ella o si
+  no se reconoce, UTC), igual que en los otros dos PDF. Devuelve el PDF inline
   (`Content-Type: application/pdf`), no como adjunto forzado, porque el
   frontend lo pide como blob autenticado por Bearer token, no con un
   enlace directo. La plantilla usa filas tipo tarjeta (fondo claro,
@@ -817,7 +820,8 @@ Medidas del API, con el motivo de cada una:
   tiene traducción. Los PDF siguen solo en español.
 - **Datos de la cuenta (RGPD):** `DELETE /api/user` (pide la contraseña actual)
   borra la cuenta: los bebés que solo cuidaba esa persona se borran con su
-  historial y sus fotos, y los compartidos se quedan para el otro cuidador,
+  historial y sus fotos (`BabyDeleter` borra las fotos cuando el borrado en la base
+  ya es firme, no antes), y los compartidos se quedan para el otro cuidador,
   con lo que la persona había anotado (los registros pierden el autor,
   `user_id` es `nullable` + `nullOnDelete`). `GET /api/user/export` devuelve
   todo lo de la cuenta en un JSON, sin contraseña, sin tokens, sin los emails

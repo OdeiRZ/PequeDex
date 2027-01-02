@@ -734,6 +734,7 @@ watch(
       <SegmentedControl
         :model-value="locale"
         :options="localeOptions"
+        :aria-label="t('language.label')"
         @update:model-value="onSelectLocale"
       />
     </div>

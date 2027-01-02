@@ -24,7 +24,8 @@ import {
   type TemperatureMethod,
   type TimelineEntry,
 } from '@/stores/babies'
-import { useToastStore, type ToastAction } from '@/stores/toast'
+import { useToastStore } from '@/stores/toast'
+import { useUndoAction } from '@/composables/useUndoAction'
 import { useFeedback } from '@/composables/useFeedback'
 import { useDateLocale } from '@/composables/useDateLocale'
 import { needsFullVitaminDHistory, VITAMIN_D_RECENT_DAYS } from '@/composables/useVitaminDReminder'
@@ -1366,22 +1367,7 @@ function refreshPrediction(type: TimelineEntry['type']) {
 }
 
 // La papelera borra con un solo toque; "Deshacer" cubre el toque sin querer.
-function undoAction(run: () => Promise<unknown>): ToastAction {
-  const babyId = babies.current?.id
-  return {
-    label: t('dashboard.undo.action'),
-    run: async () => {
-      // Se cambió de bebé con el aviso en pantalla: no se apunta al que no es.
-      if (babies.current?.id !== babyId) return
-      try {
-        await run()
-        toast.show(t('dashboard.undo.done'))
-      } catch (error) {
-        toast.show(saveErrorMessage(error), 'error')
-      }
-    },
-  }
-}
+const undoAction = useUndoAction(saveErrorMessage)
 
 async function onDeleteEntry(entry: (typeof babies.timeline)[number]) {
   const key = entry.type === 'diaper_change' ? 'diaper' : entry.type
@@ -3011,7 +2997,11 @@ const sleepPredictionDue = computed(() => {
             }}
           </h3>
           <form class="flex flex-col gap-4" @submit.prevent="onSubmitDiaper">
-            <div class="grid grid-cols-3 gap-2">
+            <div
+              class="grid grid-cols-3 gap-2"
+              role="group"
+              :aria-label="t('dashboard.diaperForm.type')"
+            >
               <button
                 type="button"
                 class="flex items-center justify-center gap-1.5 rounded-xl border-2 px-2 py-2 text-sm font-semibold transition-colors"

@@ -6,6 +6,7 @@ import { useBabiesStore, type Contraction } from '@/stores/babies'
 import { useToastStore } from '@/stores/toast'
 import { useFeedback } from '@/composables/useFeedback'
 import { useDateLocale } from '@/composables/useDateLocale'
+import { useUndoAction } from '@/composables/useUndoAction'
 import { useScreenWakeLock } from '@/composables/useScreenWakeLock'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ContractionTimeline from '@/components/ContractionTimeline.vue'
@@ -226,14 +227,22 @@ async function onSaveEdit() {
 }
 
 const deletingEdit = ref(false)
+const undoAction = useUndoAction((error) =>
+  requestErrorMessage(error, t('contractions.toastError')),
+)
 
 async function onDeleteEdit() {
   if (editingId.value === null) return
 
   deletingEdit.value = true
   try {
+    const deleted = babies.contractions.find((c) => c.id === editingId.value)
     await babies.deleteContraction(editingId.value)
-    toast.show(t('contractions.toastDeleted'))
+    toast.show(
+      t('contractions.toastDeleted'),
+      'success',
+      deleted ? undoAction(() => babies.restoreContraction(deleted)) : null,
+    )
     closeSheet()
   } catch (error) {
     toast.show(requestErrorMessage(error, t('contractions.toastError')), 'error')
@@ -437,6 +446,7 @@ async function onExportPdf() {
 
     <div
       v-if="loading && !babies.current"
+      role="status"
       class="flex flex-1 items-center justify-center text-text-muted"
     >
       {{ t('common.loading') }}
@@ -566,7 +576,7 @@ async function onExportPdf() {
             :class="
               babies.current?.water_broke_at
                 ? 'border-brand-teal bg-brand-teal text-brand-ink'
-                : 'border-brand-teal bg-brand-teal/10 text-brand-teal hover:bg-brand-teal/20 active:bg-brand-teal/20'
+                : 'border-brand-teal bg-brand-teal/10 text-brand-text hover:bg-brand-teal/20 active:bg-brand-teal/20'
             "
             @click="onDropletClick"
           >
@@ -676,8 +686,10 @@ async function onExportPdf() {
         </div>
 
         <div>
-          <span class="field-label">{{ t('contractions.intensityLabel') }}</span>
-          <div class="flex flex-col gap-2">
+          <span id="contraction-intensity" class="field-label">{{
+            t('contractions.intensityLabel')
+          }}</span>
+          <div class="flex flex-col gap-2" role="group" aria-labelledby="contraction-intensity">
             <button
               v-for="option in intensityOptions"
               :key="option.value"
@@ -688,10 +700,15 @@ async function onExportPdf() {
                   ? 'border-brand text-text'
                   : 'border-border text-text-muted'
               "
+              :aria-pressed="editIntensity === option.value"
               @click="editIntensity = option.value"
             >
               {{ option.label }}
-              <span class="flex gap-0.5" :key="`bolts-${option.value}-${editIntensity}`">
+              <span
+                class="flex gap-0.5"
+                aria-hidden="true"
+                :key="`bolts-${option.value}-${editIntensity}`"
+              >
                 <svg
                   v-for="bolt in 3"
                   :key="bolt"

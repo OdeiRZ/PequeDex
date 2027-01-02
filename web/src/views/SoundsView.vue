@@ -29,13 +29,13 @@ const {
 // misma que useSoundPlayer ya recuerda de una sesión anterior.
 const selected = ref<SoundCategory | null>(category.value)
 
-const durationOptions: { value: DurationOption; label: string }[] = [
+const durationOptions = computed<{ value: DurationOption; label: string }[]>(() => [
   { value: '15', label: t('sounds.durations.m15') },
   { value: '30', label: t('sounds.durations.m30') },
   { value: '45', label: t('sounds.durations.m45') },
   { value: '60', label: t('sounds.durations.m60') },
   { value: 'unlimited', label: t('sounds.durations.unlimited') },
-]
+])
 
 function selectCategory(cat: SoundCategory) {
   if (playing.value) stop()
@@ -146,6 +146,7 @@ const statusText = computed(() => {
             ? 'border-brand-teal bg-brand-teal/8'
             : 'border-border bg-surface hover:border-brand-teal/50'
         "
+        :aria-pressed="selected === cat.id"
         @click="onCardClick(cat.id)"
       >
         <span
@@ -169,6 +170,7 @@ const statusText = computed(() => {
       <SegmentedControl
         :model-value="durationOption"
         :options="durationOptions"
+        :aria-label="t('sounds.duration')"
         class="mb-6"
         @update:model-value="setDuration"
       />

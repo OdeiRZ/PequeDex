@@ -83,7 +83,7 @@ describe('BabyOnboardingWizard', () => {
     const wrapper = mountWizard()
 
     await buttonWithText(wrapper, 'Siguiente').trigger('click')
-    expect(wrapper.text()).toContain('¿Para cuándo lo esperas?')
+    expect(wrapper.text()).toContain('¿Ya ha nacido?')
 
     await buttonWithText(wrapper, 'No tengo fecha prevista').trigger('click')
     expect(wrapper.text()).toContain('¿Ya sabéis el sexo?')
@@ -93,7 +93,7 @@ describe('BabyOnboardingWizard', () => {
     const wrapper = mountWizard()
 
     await buttonWithText(wrapper, 'Siguiente').trigger('click')
-    expect(wrapper.text()).toContain('¿Para cuándo lo esperas?')
+    expect(wrapper.text()).toContain('¿Ya ha nacido?')
 
     await wrapper.get('button[aria-label="Volver"]').trigger('click')
     expect(wrapper.text()).toContain('¿Cómo se llama tu bebé?')
@@ -157,6 +157,45 @@ describe('BabyOnboardingWizard', () => {
     )
   })
 
+  it('registra la fecha de nacimiento si el bebé ya ha nacido, nunca en el futuro', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: { data: baby } })
+    const wrapper = mountWizard()
+
+    await buttonWithText(wrapper, 'Siguiente').trigger('click')
+    await buttonWithText(wrapper, 'Ya ha nacido').trigger('click')
+    expect(wrapper.text()).toContain('Su fecha de nacimiento')
+
+    const wheels = wrapper.findAllComponents(WheelColumn) as unknown as VueWrapper[]
+    const today = new Date()
+    await wheels[1]!.vm.$emit('update:modelValue', 11)
+    await wheels[0]!.vm.$emit('update:modelValue', 31)
+    await wheels[2]!.vm.$emit('update:modelValue', today.getFullYear() - 1)
+    await buttonWithText(wrapper, 'Siguiente').trigger('click')
+    await buttonWithText(wrapper, 'Siguiente').trigger('click')
+    await buttonWithText(wrapper, 'Empezar').trigger('click')
+    await flushMicrotasks()
+
+    expect(apiClient.post).toHaveBeenLastCalledWith('/babies', {
+      name: undefined,
+      birth_date: `${today.getFullYear() - 1}-12-31`,
+      sex: undefined,
+    })
+  })
+
+  it('lleva el foco a cada pregunta nueva', async () => {
+    const wrapper = mount(BabyOnboardingWizard, {
+      props: { dateLocale: 'es-ES' },
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    })
+    wrappers.push(wrapper)
+
+    await buttonWithText(wrapper, 'Siguiente').trigger('click')
+    await flushMicrotasks()
+
+    expect(document.activeElement?.textContent).toContain('¿Ya ha nacido?')
+  })
+
   it('shows an error and lets you retry without losing what you entered', async () => {
     vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('network error'))
     const wrapper = mountWizard()
@@ -173,10 +212,12 @@ describe('BabyOnboardingWizard', () => {
     await buttonWithText(wrapper, 'Empezar').trigger('click') // retry
     await flushMicrotasks()
 
-    expect(apiClient.post).toHaveBeenLastCalledWith(
-      '/babies',
-      expect.objectContaining({ name: 'Marta' }),
-    )
+    // Se saltó el paso de la fecha: no se inventa ninguna.
+    expect(apiClient.post).toHaveBeenLastCalledWith('/babies', {
+      name: 'Marta',
+      due_date: undefined,
+      sex: undefined,
+    })
     expect(wrapper.emitted('created')).toHaveLength(1)
   })
 

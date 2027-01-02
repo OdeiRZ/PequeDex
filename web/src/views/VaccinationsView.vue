@@ -8,6 +8,7 @@ import { useFeedback } from '@/composables/useFeedback'
 import { useDateLocale } from '@/composables/useDateLocale'
 import AppMark from '@/components/AppMark.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
+import ConfirmDeleteButton from '@/components/ConfirmDeleteButton.vue'
 import { extractValidationMessage } from '@/lib/api'
 import { parseDateOnly, todayDateOnlyString } from '@/lib/localDate'
 import { toLocalInputValue, toUtcIso } from '@/lib/datetimeInput'
@@ -451,14 +452,12 @@ async function onDeleteCheckup() {
             {{ savingVaccination ? t('common.saving') : t('common.save') }}
           </button>
         </div>
-        <button
+        <ConfirmDeleteButton
           v-if="editingVaccination"
-          type="button"
-          class="text-sm font-semibold text-danger"
-          @click="onDeleteVaccination"
-        >
-          {{ t('vaccinations.delete') }}
-        </button>
+          :key="editingVaccination.id"
+          :label="t('vaccinations.delete')"
+          @confirm="onDeleteVaccination"
+        />
       </form>
     </BottomSheet>
 
@@ -515,14 +514,12 @@ async function onDeleteCheckup() {
             {{ savingCheckup ? t('common.saving') : t('common.save') }}
           </button>
         </div>
-        <button
+        <ConfirmDeleteButton
           v-if="editingCheckup"
-          type="button"
-          class="text-sm font-semibold text-danger"
-          @click="onDeleteCheckup"
-        >
-          {{ t('vaccinations.checkups.delete') }}
-        </button>
+          :key="editingCheckup.id"
+          :label="t('vaccinations.checkups.delete')"
+          @confirm="onDeleteCheckup"
+        />
       </form>
     </BottomSheet>
   </main>

@@ -831,7 +831,12 @@ export const useBabiesStore = defineStore('babies', {
       if (baby && baby.id !== this.current?.id) this.setCurrentBaby(baby)
     },
 
-    async create(payload: { name?: string; due_date?: string; sex?: BabySex }) {
+    async create(payload: {
+      name?: string
+      due_date?: string
+      birth_date?: string
+      sex?: BabySex
+    }) {
       const { data } = await apiClient.post('/babies', payload)
       this.babies.push(data.data)
       this.setCurrentBaby(data.data)
@@ -2240,6 +2245,12 @@ export const useBabiesStore = defineStore('babies', {
       payload: UpdateContractionPayload,
     ): Promise<'saved' | 'queued'> {
       return this.updateOrQueue('contraction', id, { ...payload })
+    },
+
+    /** Vuelve a apuntar una contracción recién borrada (el "Deshacer" del aviso). */
+    async restoreContraction(contraction: Contraction): Promise<'saved' | 'queued'> {
+      const { started_at, ended_at, intensity } = contraction
+      return this.createLog('contraction', { started_at, ended_at, intensity })
     },
 
     async deleteContraction(id: number): Promise<void> {

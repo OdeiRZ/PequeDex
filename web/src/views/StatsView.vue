@@ -658,7 +658,11 @@ async function onExportPdf(mode: StatsExportMode) {
 
     <template v-if="!loading && (!loadFailed || hasAnyStatsData)">
       <div>
-        <SegmentedControl v-model="period" :options="periodOptions" />
+        <SegmentedControl
+          v-model="period"
+          :options="periodOptions"
+          :aria-label="t('stats.period.label')"
+        />
         <p class="mt-1.5 text-center text-xs text-text-muted">{{ t('stats.period.hint') }}</p>
       </div>
 
@@ -826,12 +830,9 @@ async function onExportPdf(mode: StatsExportMode) {
                 <span class="font-normal text-text-muted">{{ t('stats.sleep.dailyTotal') }}</span>
               </span>
             </div>
-            <div class="flex h-2.5 overflow-hidden rounded-full bg-surface">
-              <span
-                class="bg-sleep"
-                :style="{ width: nightSleepSharePercent + '%' }"
-                :aria-label="t('stats.sleep.nightShareLabel')"
-              ></span>
+            <!-- Los minutos de cada parte van escritos justo debajo. -->
+            <div class="flex h-2.5 overflow-hidden rounded-full bg-surface" aria-hidden="true">
+              <span class="bg-sleep" :style="{ width: nightSleepSharePercent + '%' }"></span>
               <span
                 class="bg-sleep/40"
                 :style="{ width: 100 - nightSleepSharePercent + '%' }"

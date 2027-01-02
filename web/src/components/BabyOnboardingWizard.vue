@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBabiesStore, type BabySex } from '@/stores/babies'
+import { requestErrorMessage } from '@/lib/api'
 import { toDateOnlyString } from '@/lib/localDate'
 import AppMark from './AppMark.vue'
+import SegmentedControl from './SegmentedControl.vue'
 import WheelColumn from './WheelColumn.vue'
 
 // Replaces the old single-screen "everything at once" create-baby form -
-// one question per step (name -> due date -> sex -> confirm), all still
+// one question per step (name -> birth or due date -> sex -> confirm), all still
 // optional, with a "Saltar" escape hatch that jumps straight to
 // confirmation from anywhere. Used both for the very first baby
 // (DashboardView's full-screen onboarding) and for "Añadir otro bebé"
@@ -29,7 +31,14 @@ const step = ref(STEP_NAME)
 const name = ref('')
 
 const today = new Date()
-const hasDueDate = ref(true)
+// Solo cuenta la fecha que se confirma con "Siguiente": al saltarse el paso no se guarda
+// ninguna (antes se guardaba la de hoy, que es la que enseña la rueda al abrirse).
+const hasDate = ref(false)
+const moment = ref<'born' | 'expecting'>('expecting')
+const momentOptions = computed(() => [
+  { value: 'expecting' as const, label: t('dashboard.onboarding.momentExpecting') },
+  { value: 'born' as const, label: t('dashboard.onboarding.momentBorn') },
+])
 const wheelDay = ref(today.getDate())
 const wheelMonth = ref(today.getMonth())
 const wheelYear = ref(today.getFullYear())
@@ -41,19 +50,47 @@ const monthItems = computed(() =>
     label: new Date(2024, i, 1).toLocaleDateString(props.dateLocale, { month: 'short' }),
   })),
 )
-const yearItems = Array.from({ length: 3 }, (_, i) => {
-  const year = today.getFullYear() + i
-  return { value: year, label: String(year) }
+// Quien espera elige de este año en adelante; quien ya ha tenido al bebé, hacia atrás.
+const yearItems = computed(() => {
+  const first = moment.value === 'born' ? today.getFullYear() - 5 : today.getFullYear()
+  return Array.from({ length: moment.value === 'born' ? 6 : 3 }, (_, i) => ({
+    value: first + i,
+    label: String(first + i),
+  }))
 })
 
-function clearDueDate() {
-  hasDueDate.value = false
-  step.value = STEP_SEX
+function resetWheels() {
+  wheelDay.value = today.getDate()
+  wheelMonth.value = today.getMonth()
+  wheelYear.value = today.getFullYear()
+}
+
+function selectMoment(value: 'born' | 'expecting') {
+  moment.value = value
+  resetWheels()
+}
+
+function clearDate() {
+  hasDate.value = false
+  next()
 }
 
 function confirmDate() {
-  hasDueDate.value = true
+  hasDate.value = true
   next()
+}
+
+function chosenDate(): string {
+  // A wheel picker can't dynamically resize its day column per month
+  // without either resetting the user's scroll position or a lot of
+  // extra bookkeeping - clamping an out-of-range day (31 in a 30-day
+  // month) to that month's real last day keeps the picker itself
+  // simple while still never sending an invalid date.
+  const daysInMonth = new Date(wheelYear.value, wheelMonth.value + 1, 0).getDate()
+  const chosen = new Date(wheelYear.value, wheelMonth.value, Math.min(wheelDay.value, daysInMonth))
+  // Nadie nace mañana: una fecha futura se queda en hoy.
+  const now = new Date()
+  return toDateOnlyString(moment.value === 'born' && chosen > now ? now : chosen)
 }
 
 const sex = ref<BabySex | ''>('')
@@ -66,44 +103,43 @@ const sexOptions: { value: BabySex | ''; icon: string; labelKey: string }[] = [
 const creating = ref(false)
 const error = ref<string | null>(null)
 
+// El foco va a la pregunta nueva: el botón que se ha tocado ya no existe, y sin esto un
+// lector de pantalla no se entera de que ha cambiado el paso.
+const root = ref<HTMLElement | null>(null)
+
+async function goTo(target: number) {
+  step.value = target
+  await nextTick()
+  root.value?.querySelector<HTMLElement>('h2')?.focus()
+}
+
 function next() {
-  if (step.value < STEP_DONE) step.value += 1
+  if (step.value < STEP_DONE) void goTo(step.value + 1)
 }
 
 function prev() {
-  if (step.value > STEP_NAME) step.value -= 1
+  if (step.value > STEP_NAME) void goTo(step.value - 1)
 }
 
 function skip() {
-  step.value = STEP_DONE
+  void goTo(STEP_DONE)
 }
 
 async function submit() {
   error.value = null
   creating.value = true
 
-  let due_date: string | undefined
-
-  if (hasDueDate.value) {
-    // A wheel picker can't dynamically resize its day column per month
-    // without either resetting the user's scroll position or a lot of
-    // extra bookkeeping - clamping an out-of-range day (31 in a 30-day
-    // month) to that month's real last day keeps the picker itself
-    // simple while still never sending an invalid date.
-    const daysInMonth = new Date(wheelYear.value, wheelMonth.value + 1, 0).getDate()
-    const clampedDay = Math.min(wheelDay.value, daysInMonth)
-    due_date = toDateOnlyString(new Date(wheelYear.value, wheelMonth.value, clampedDay))
-  }
+  const date = hasDate.value ? chosenDate() : undefined
 
   try {
     await babies.create({
       name: name.value.trim() || undefined,
-      due_date,
+      ...(moment.value === 'born' ? { birth_date: date } : { due_date: date }),
       sex: sex.value || undefined,
     })
     emit('created')
-  } catch {
-    error.value = t('dashboard.onboarding.createError')
+  } catch (e) {
+    error.value = requestErrorMessage(e, t('dashboard.onboarding.createError'))
   } finally {
     creating.value = false
   }
@@ -119,10 +155,9 @@ const showHeader = computed(() => step.value !== STEP_DONE)
 function reset() {
   step.value = STEP_NAME
   name.value = ''
-  hasDueDate.value = true
-  wheelDay.value = today.getDate()
-  wheelMonth.value = today.getMonth()
-  wheelYear.value = today.getFullYear()
+  hasDate.value = false
+  moment.value = 'expecting'
+  resetWheels()
   sex.value = ''
   error.value = null
 }
@@ -131,11 +166,11 @@ defineExpose({ reset })
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col">
+  <div ref="root" class="flex flex-1 flex-col">
     <div v-if="showHeader" class="mb-6 flex items-center justify-between">
       <button
         type="button"
-        class="grid h-8 w-8 place-items-center rounded-full bg-surface text-text shadow-sm"
+        class="grid h-9 w-9 place-items-center rounded-full bg-surface text-text shadow-sm"
         :class="{ invisible: step === STEP_NAME }"
         :disabled="step === STEP_NAME"
         :aria-label="t('common.back')"
@@ -143,7 +178,13 @@ defineExpose({ reset })
       >
         ‹
       </button>
-      <div class="flex gap-1.5">
+      <div
+        class="flex gap-1.5"
+        role="img"
+        :aria-label="
+          t('dashboard.onboarding.wizardStep', { step: step + 1, total: progressSteps.length })
+        "
+      >
         <span
           v-for="s in progressSteps"
           :key="s"
@@ -151,20 +192,37 @@ defineExpose({ reset })
           :class="s === step ? 'w-5 bg-brand' : 'w-1.5'"
         />
       </div>
-      <button type="button" class="text-xs font-semibold text-text-muted" @click="skip">
+      <button
+        type="button"
+        class="min-h-9 px-1 text-xs font-semibold text-text-muted"
+        @click="skip"
+      >
         {{ t('dashboard.onboarding.wizardSkip') }}
       </button>
     </div>
 
     <div v-if="step === STEP_NAME" key="step-name" class="wizard-step flex flex-1 flex-col">
-      <h2 class="mb-1.5 font-display text-2xl font-bold text-balance">
+      <h2
+        id="wizard-name"
+        tabindex="-1"
+        class="mb-1.5 font-display text-2xl font-bold text-balance"
+      >
         {{ t('dashboard.onboarding.wizardNameTitle') }}
       </h2>
-      <p class="mb-6 text-sm text-text-muted">{{ t('dashboard.onboarding.wizardNameHint') }}</p>
+      <p id="wizard-name-hint" class="mb-6 text-sm text-text-muted">
+        {{ t('dashboard.onboarding.wizardNameHint') }}
+      </p>
       <input
         v-model="name"
         type="text"
+        maxlength="255"
+        autocomplete="off"
+        autocapitalize="words"
+        enterkeyhint="next"
+        aria-labelledby="wizard-name"
+        aria-describedby="wizard-name-hint"
         class="field-input"
+        @keydown.enter.prevent="next"
         :placeholder="t('dashboard.onboarding.name')"
       />
       <div class="mt-auto pt-6">
@@ -175,11 +233,26 @@ defineExpose({ reset })
     </div>
 
     <div v-else-if="step === STEP_DATE" key="step-date" class="wizard-step flex flex-1 flex-col">
-      <h2 class="mb-1.5 font-display text-2xl font-bold text-balance">
-        {{ t('dashboard.onboarding.wizardDateTitle') }}
+      <h2 tabindex="-1" class="mb-4 font-display text-2xl font-bold text-balance">
+        {{ t('dashboard.onboarding.wizardMomentTitle') }}
       </h2>
-      <p class="mb-6 text-sm text-text-muted">{{ t('dashboard.onboarding.wizardDateHint') }}</p>
-      <div class="flex justify-center gap-2.5">
+      <SegmentedControl
+        :model-value="moment"
+        :options="momentOptions"
+        :aria-label="t('dashboard.onboarding.wizardMomentTitle')"
+        @update:model-value="selectMoment"
+      />
+      <p class="mt-5 mb-4 text-center text-sm text-text-muted">
+        {{
+          t(
+            moment === 'born'
+              ? 'dashboard.onboarding.wizardBirthHint'
+              : 'dashboard.onboarding.wizardDateHint',
+          )
+        }}
+      </p>
+      <!-- La clave la vuelve a montar al cambiar de momento, con sus propios años. -->
+      <div :key="moment" class="flex justify-center gap-2.5">
         <WheelColumn
           v-model="wheelDay"
           :items="dayItems"
@@ -197,8 +270,18 @@ defineExpose({ reset })
         />
       </div>
       <div class="mt-auto flex flex-col items-center gap-3 pt-6">
-        <button type="button" class="text-sm font-semibold text-text-muted" @click="clearDueDate">
-          {{ t('dashboard.onboarding.noDueDate') }}
+        <button
+          type="button"
+          class="min-h-9 text-sm font-semibold text-text-muted"
+          @click="clearDate"
+        >
+          {{
+            t(
+              moment === 'born'
+                ? 'dashboard.onboarding.noBirthDate'
+                : 'dashboard.onboarding.noDueDate',
+            )
+          }}
         </button>
         <button v-press type="button" class="btn-primary w-full" @click="confirmDate">
           {{ t('dashboard.onboarding.wizardNext') }}
@@ -207,17 +290,18 @@ defineExpose({ reset })
     </div>
 
     <div v-else-if="step === STEP_SEX" key="step-sex" class="wizard-step flex flex-1 flex-col">
-      <h2 class="mb-1.5 font-display text-2xl font-bold text-balance">
+      <h2 id="wizard-sex" tabindex="-1" class="mb-1.5 font-display text-2xl font-bold text-balance">
         {{ t('dashboard.onboarding.wizardSexTitle') }}
       </h2>
       <p class="mb-6 text-sm text-text-muted">{{ t('dashboard.onboarding.wizardSexHint') }}</p>
-      <div class="flex flex-col gap-2.5">
+      <div class="flex flex-col gap-2.5" role="group" aria-labelledby="wizard-sex">
         <button
           v-for="option in sexOptions"
           :key="option.value"
           type="button"
           class="tap-card"
           :class="{ 'tap-card-selected': sex === option.value }"
+          :aria-pressed="sex === option.value"
           @click="sex = option.value"
         >
           <span aria-hidden="true">{{ option.icon }}</span>
@@ -240,13 +324,13 @@ defineExpose({ reset })
       class="wizard-step flex flex-1 flex-col items-center justify-center gap-2 text-center"
     >
       <AppMark full beat-heart :size="56" />
-      <h2 class="mt-2 font-display text-2xl font-bold">
+      <h2 tabindex="-1" class="mt-2 font-display text-2xl font-bold">
         {{ t('dashboard.onboarding.wizardDoneTitle') }}
       </h2>
       <p class="mb-6 text-sm text-text-muted">{{ t('dashboard.onboarding.wizardDoneHint') }}</p>
       <p v-if="error" role="alert" class="mb-2 text-sm font-medium text-danger">{{ error }}</p>
       <button v-press type="button" class="btn-primary w-full" :disabled="creating" @click="submit">
-        {{ t('dashboard.onboarding.create') }}
+        {{ creating ? t('common.saving') : t('dashboard.onboarding.create') }}
       </button>
     </div>
   </div>

@@ -5,6 +5,7 @@ use App\Models\Feed;
 use App\Models\Milestone;
 use App\Models\Sleep;
 use App\Models\User;
+use App\Services\Users\AccountDeleter;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 
@@ -110,4 +111,20 @@ it('exports all the data of the account without secrets or other people\'s email
 it('requires authentication to export or delete', function () {
     $this->getJson('/api/user/export')->assertUnauthorized();
     $this->deleteJson('/api/user', ['current_password' => 'x'])->assertUnauthorized();
+});
+
+it('keeps the photos when deleting the account fails halfway', function () {
+    Storage::fake(config('filesystems.milestones_disk'));
+    $disk = Storage::disk(config('filesystems.milestones_disk'));
+    $disk->put('milestones/a/foto.webp', 'x');
+    $user = User::factory()->create();
+    $baby = Baby::factory()->create();
+    $baby->users()->attach($user);
+    Milestone::factory()->create(['baby_id' => $baby->id, 'user_id' => $user->id, 'photo_path' => 'milestones/a/foto.webp']);
+    User::deleting(fn () => throw new RuntimeException('fallo'));
+
+    expect(fn () => app(AccountDeleter::class)->delete($user))->toThrow(RuntimeException::class);
+
+    expect(Baby::find($baby->id))->not->toBeNull();
+    $disk->assertExists('milestones/a/foto.webp');
 });

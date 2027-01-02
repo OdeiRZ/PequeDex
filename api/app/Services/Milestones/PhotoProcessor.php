@@ -27,8 +27,9 @@ class PhotoProcessor
     private const MAX_SOURCE_PIXELS = 50_000_000;
 
     /**
-     * El WebP reducido, o null si la imagen no se puede o no conviene
-     * procesar (ilegible, enorme): el llamante guarda entonces el original.
+     * El WebP reducido, o null si la imagen no se puede procesar (ilegible, o tan grande
+     * que no cabe en memoria): el llamante la rechaza. Las fotos de 24 o 50 MP de un móvil
+     * no llegan así: la app las reduce antes de subirlas (web/src/lib/shrinkPhoto.ts).
      */
     public function process(UploadedFile $file): ?string
     {

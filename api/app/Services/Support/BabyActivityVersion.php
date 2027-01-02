@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  */
 class BabyActivityVersion
 {
+    private const SETTLE_SECONDS = 2;
+
     /** Tablas de actividad que alimentan la línea temporal. */
     public const TIMELINE = ['feeds', 'sleeps', 'diaper_changes', 'temperatures'];
 
@@ -54,7 +56,10 @@ class BabyActivityVersion
     /**
      * Null si no se pudo calcular: la huella solo es una optimización, así
      * que ante un fallo (se registra) las respuestas salen completas y sin
-     * ETag, como antes, en vez de romper el sondeo.
+     * ETag, como antes, en vez de romper el sondeo. También mientras lo último
+     * se haya guardado hace menos de SETTLE_SECONDS: las fechas van al segundo, así
+     * que otra edición en ese mismo segundo daría la misma huella y el móvil
+     * seguiría recibiendo "sin cambios" con los datos viejos.
      *
      * @param  list<string>  $keys  Qué tablas incluir (ver TIMELINE y DASHBOARD).
      * @return array<string, array{count: int, updated: string|null, last_id: int|string|null, with_photo: int}>|null
@@ -62,7 +67,10 @@ class BabyActivityVersion
     public static function for(Baby $baby, array $keys): ?array
     {
         try {
-            return self::compute($baby, $keys);
+            $versions = self::compute($baby, $keys);
+            $settled = now()->subSeconds(self::SETTLE_SECONDS)->format('Y-m-d H:i:s');
+
+            return max([...array_column($versions, 'updated'), '']) < $settled ? $versions : null;
         } catch (\Throwable $e) {
             report($e);
 

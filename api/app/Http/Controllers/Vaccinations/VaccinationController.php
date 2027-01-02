@@ -8,6 +8,7 @@ use App\Http\Requests\Vaccinations\UpdateVaccinationSettingsRequest;
 use App\Models\Baby;
 use App\Services\Vaccinations\VaccinationTemplates;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class VaccinationController extends Controller
 {
@@ -34,16 +35,20 @@ class VaccinationController extends Controller
      */
     public function updateSettings(UpdateVaccinationSettingsRequest $request, Baby $baby): JsonResponse
     {
-        $previousRegion = $baby->region;
-        $baby->update($request->validated());
+        // Todo o nada: un fallo al generar el calendario dejaba la comunidad nueva con las
+        // vacunas de la anterior.
+        DB::transaction(function () use ($request, $baby) {
+            $previousRegion = $baby->region;
+            $baby->update($request->validated());
 
-        if ($baby->vaccinations_enabled) {
-            if ($previousRegion !== $baby->region && $baby->vaccinations()->whereNotNull('code')->exists()) {
-                VaccinationTemplates::regenerateFor($baby);
-            } else {
-                VaccinationTemplates::generateFor($baby);
+            if ($baby->vaccinations_enabled) {
+                if ($previousRegion !== $baby->region && $baby->vaccinations()->whereNotNull('code')->exists()) {
+                    VaccinationTemplates::regenerateFor($baby);
+                } else {
+                    VaccinationTemplates::generateFor($baby);
+                }
             }
-        }
+        });
 
         return response()->json([
             'baby' => $baby->fresh(),

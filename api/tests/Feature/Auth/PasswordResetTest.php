@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Notifications\ResetPasswordNotification;
+use Illuminate\Contracts\Notifications\Dispatcher;
 use Illuminate\Support\Facades\Notification;
 
 // PequeDex has no Accept-Language-driven locale switching on the backend
@@ -180,4 +181,15 @@ it('builds the reset email branded as PequeDex, in English, when the app locale 
             return true;
         }
     );
+});
+
+// Con el correo caído daba 500 si la cuenta existía y 200 si no: decía qué emails están registrados.
+it('answers the same way when the email cannot be sent', function () {
+    User::factory()->create(['email' => 'existe@example.com']);
+    $this->mock(Dispatcher::class)->shouldReceive('send')->andThrow(new RuntimeException('smtp caído'));
+
+    $known = $this->postJson('/api/forgot-password', ['email' => 'existe@example.com'])->assertOk();
+    $unknown = $this->postJson('/api/forgot-password', ['email' => 'nadie@example.com'])->assertOk();
+
+    expect($known->json())->toBe($unknown->json());
 });

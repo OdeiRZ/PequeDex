@@ -86,8 +86,9 @@ class MilestoneController extends Controller
         $this->authorize('update', $baby);
 
         $milestoneModel = $baby->milestones()->findOrFail($milestone);
-        $this->deleteExistingPhoto($milestoneModel);
         $milestoneModel->delete();
+        // Después: si el borrado fallaba, el hito se quedaba sin su foto.
+        $this->deleteExistingPhoto($milestoneModel);
 
         return response()->json(status: 204);
     }

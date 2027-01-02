@@ -7,12 +7,12 @@ use App\Http\Requests\Babies\JoinBabyRequest;
 use App\Http\Requests\Babies\StoreBabyRequest;
 use App\Http\Requests\Babies\UpdateBabyRequest;
 use App\Models\Baby;
+use App\Services\Babies\BabyDeleter;
 use App\Services\Vaccinations\VaccinationTemplates;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class BabyController extends Controller
 {
@@ -152,14 +152,13 @@ class BabyController extends Controller
      * last remaining caregiver: with more than one, this baby's data isn't
      * only theirs to destroy, so leave() (unlink this user, keep the baby
      * for the rest) is the right action instead. Milestone photos live on
-     * disk, not in the DB, so cascadeOnDelete alone would leak them -
-     * cleaned up here first, same disk MilestoneController::destroy() uses.
+     * disk, not in the DB: see BabyDeleter.
      */
-    public function destroy(Request $request, Baby $baby): JsonResponse
+    public function destroy(Request $request, Baby $baby, BabyDeleter $deleter): JsonResponse
     {
         $this->authorize('update', $baby);
 
-        return DB::transaction(function () use ($baby) {
+        return DB::transaction(function () use ($baby, $deleter) {
             Baby::whereKey($baby->id)->lockForUpdate()->firstOrFail();
 
             if ($baby->users()->count() > 1) {
@@ -168,12 +167,7 @@ class BabyController extends Controller
                 ], 422);
             }
 
-            $photoPaths = $baby->milestones()->whereNotNull('photo_path')->pluck('photo_path');
-            if ($photoPaths->isNotEmpty()) {
-                Storage::disk(config('filesystems.milestones_disk'))->delete($photoPaths->all());
-            }
-
-            $baby->delete();
+            $deleter->delete($baby);
 
             return response()->json(status: 204);
         });

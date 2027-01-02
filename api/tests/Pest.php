@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -30,4 +31,12 @@ function actingAsUser(): User
     test()->actingAs($user, 'sanctum');
 
     return $user;
+}
+
+/** Un GET con los datos ya asentados: recién guardados no llevan huella (ver BabyActivityVersion). */
+function getSettled(string $uri, array $headers = []): TestResponse
+{
+    test()->travel(3)->seconds();
+
+    return test()->getJson($uri, $headers);
 }

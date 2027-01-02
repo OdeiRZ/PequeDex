@@ -4,8 +4,8 @@ namespace App\Services\Users;
 
 use App\Models\Baby;
 use App\Models\User;
+use App\Services\Babies\BabyDeleter;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Borra una cuenta y lo que solo era suyo.
@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\Storage;
  */
 class AccountDeleter
 {
+    public function __construct(private readonly BabyDeleter $babies) {}
+
     /**
      * @return array{babies_deleted: int, babies_left: int}
      */
@@ -34,7 +36,7 @@ class AccountDeleter
                 Baby::whereKey($baby->id)->lockForUpdate()->firstOrFail();
 
                 if ($baby->users()->count() <= 1) {
-                    $this->deleteBaby($baby);
+                    $this->babies->delete($baby);
                     $deleted++;
                 } else {
                     $baby->users()->detach($user);
@@ -47,15 +49,5 @@ class AccountDeleter
 
             return ['babies_deleted' => $deleted, 'babies_left' => $left];
         });
-    }
-
-    private function deleteBaby(Baby $baby): void
-    {
-        $photoPaths = $baby->milestones()->whereNotNull('photo_path')->pluck('photo_path');
-        if ($photoPaths->isNotEmpty()) {
-            Storage::disk(config('filesystems.milestones_disk'))->delete($photoPaths->all());
-        }
-
-        $baby->delete();
     }
 }

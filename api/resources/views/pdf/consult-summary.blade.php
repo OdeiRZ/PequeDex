@@ -200,7 +200,7 @@
                     @foreach ($highTemperatures as $reading)
                         <tr>
                             <td><b>{{ number_format($reading['celsius'], 1, ',', '') }} °C</b></td>
-                            <td class="right">{{ \Carbon\CarbonImmutable::parse($reading['at'])->format('d/m/Y H:i') }}</td>
+                            <td class="right">{{ $local($reading['at'])->format('d/m/Y H:i') }}</td>
                         </tr>
                     @endforeach
                 </table>
@@ -241,7 +241,7 @@
                 @if ($vaccinations['next_checkup'] !== null)
                     <tr>
                         <td>Próxima revisión: {{ $vaccinations['next_checkup']['reason'] ?: 'Revisión' }}</td>
-                        <td class="right">{{ \Carbon\CarbonImmutable::parse($vaccinations['next_checkup']['at'])->format('d/m/Y H:i') }}</td>
+                        <td class="right">{{ $local($vaccinations['next_checkup']['at'])->format('d/m/Y H:i') }}</td>
                     </tr>
                 @endif
                 @if ($vitaminD['has_schedule'])

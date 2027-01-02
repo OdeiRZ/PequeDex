@@ -136,3 +136,25 @@ it('builds the PDF age in the timezone sent by the app', function () {
     expect($utc['babyAge']['unit'])->toBe('semanas y 4 días')->and($madrid['babyAge']['unit'])->toBe('meses');
     $this->get("/api/babies/{$baby->id}/contractions/export?tz=Europe/Madrid")->assertOk();
 });
+
+// El servidor trabaja en UTC: en el PDF que se enseña en el hospital todas las horas salían una o dos atrasadas.
+it('prints the times, and groups by day, in the time zone of whoever asks for it', function () {
+    $this->travelTo('2026-09-16 23:30:00');
+    $user = actingAsUser();
+    $baby = Baby::factory()->create(['water_broke_at' => '2026-09-16 21:30:00']);
+    $baby->users()->attach($user);
+    Contraction::factory()->for($baby)->for($user, 'loggedBy')->create([
+        'started_at' => '2026-09-16 22:30:00',
+        'ended_at' => '2026-09-16 22:31:00',
+    ]);
+
+    $data = app(ContractionsExportController::class)->buildViewData($baby->fresh(), 'Europe/Madrid');
+
+    expect($data['groups']->keys()->all())->toBe(['17 de septiembre de 2026', '16 de septiembre de 2026'])
+        ->and($data['groups']->first()[0]['started_at']->format('H:i'))->toBe('00:30')
+        ->and($data['groups']->last()[0]['at']->format('H:i'))->toBe('23:30')
+        ->and($data['generatedAt']->format('d H:i'))->toBe('17 01:30');
+
+    $html = view('pdf.contractions', $data)->render();
+    expect($html)->toContain('00:30')->toContain('00:31')->not->toContain('22:30');
+});

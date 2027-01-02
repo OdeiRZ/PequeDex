@@ -69,11 +69,14 @@ class StatsExportController extends Controller
     public function buildViewData(Baby $baby, array $data): array
     {
         $lastPoopAt = $data['diaper']['last_poop_at'] ?? null;
+        $tz = BabyAgeHeadline::resolveTimezone($data['tz'] ?? null);
 
         return [
             'baby' => $baby,
             'babyAge' => BabyAgeHeadline::forBaby($baby, $data['tz'] ?? null),
-            'generatedAt' => CarbonImmutable::now(BabyAgeHeadline::resolveTimezone($data['tz'] ?? null)),
+            'generatedAt' => CarbonImmutable::now($tz),
+            // Las horas llegan en UTC: las plantillas las imprimen en la hora de quien lo pide.
+            'local' => fn (string $at) => CarbonImmutable::parse($at)->setTimezone($tz),
             'periodLabel' => self::PERIOD_LABELS[$data['period']],
             'deltaNotes' => $this->deltaNotes($data['period'], $data['period_deltas'] ?? null),
             'sleep' => $data['sleep'],
@@ -108,7 +111,7 @@ class StatsExportController extends Controller
             // Solo los usa el resumen para la consulta (pdf/consult-summary).
             'questions' => $data['questions'] ?? null,
             'highTemperatures' => $data['high_temperatures'] ?? [],
-            'recentVaccines' => $this->recentVaccines($data['vaccinations'] ?? null, $data['period']),
+            'recentVaccines' => $this->recentVaccines($data['vaccinations'] ?? null, $data['period'], $tz),
         ];
     }
 
@@ -120,14 +123,14 @@ class StatsExportController extends Controller
      * @param  array<string, mixed>|null  $vaccinations
      * @return array<int, array{name: string, date: string}>
      */
-    private function recentVaccines(?array $vaccinations, string $period): array
+    private function recentVaccines(?array $vaccinations, string $period, string $tz): array
     {
         $days = ['7d' => 7, '14d' => 14, '30d' => 30][$period] ?? null;
         if ($vaccinations === null || $days === null) {
             return [];
         }
 
-        $since = CarbonImmutable::today()->subDays($days - 1)->toDateString();
+        $since = CarbonImmutable::today($tz)->subDays($days - 1)->toDateString();
 
         /** @var array<int, array{name: string, date: string}> $given */
         $given = $vaccinations['given_list'] ?? [];

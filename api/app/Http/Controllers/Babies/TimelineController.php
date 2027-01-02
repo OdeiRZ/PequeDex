@@ -127,7 +127,7 @@ class TimelineController extends Controller
             return response()->json(['data' => $entries]);
         }
 
-        $limit = min($request->integer('limit', 50), 200);
+        $limit = max(1, min($request->integer('limit', 50), 200));
 
         $entries = collect()
             ->concat($baby->feeds()->orderByDesc('started_at')->limit($limit)->get()->map(fn ($feed) => [

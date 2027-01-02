@@ -747,3 +747,32 @@ it('shows the baby name big and the extra sections in the check-up summary', fun
         ->and($html)->toContain('Color de las cacas')
         ->and($html)->toContain('Duración media de cada sueño');
 });
+
+it('prints every time in the time zone of whoever asks for the PDF', function () {
+    $this->travelTo('2026-08-10 23:30:00');
+    $user = actingAsUser();
+    $baby = babyForStatsExportTest($user);
+    $fever = ['celsius' => 38.5, 'at' => '2026-08-09T22:15:00.000Z'];
+    $payload = [
+        ...validStatsPayload(),
+        'tz' => 'Europe/Madrid',
+        'temperature' => ['count' => 1, 'max' => $fever, 'latest' => $fever, 'readings' => [$fever], 'from' => '2026-08-03T22:00:00.000Z', 'high_count' => 1],
+        'high_temperatures' => [$fever],
+        'vaccinations' => [
+            'given' => 1, 'total' => 2, 'overdue' => 0, 'upcoming' => 1,
+            'given_list' => [['name' => 'Hexavalente', 'date' => '2026-08-04']],
+            'upcoming_list' => [],
+            'next_checkup' => ['at' => '2026-08-20T22:45:00.000Z', 'reason' => 'Revisión'],
+        ],
+    ];
+
+    $data = app(StatsExportController::class)->buildViewData($baby, $payload);
+    $full = view('pdf.stats', $data)->render();
+    $summary = view('pdf.consult-summary', $data)->render();
+
+    // El sueño más largo empezó el 8 a las 00:00 de Madrid, no el 7.
+    expect($full)->toContain('8 de agosto')->toContain('00:15')->toContain('00:45')->not->toContain('22:15')
+        ->and($summary)->toContain('10/08/2026 00:15')->toContain('21/08/2026 00:45')
+        // Con "hoy" en UTC (día 10), la del 4 entraba en los últimos 7 días; en Madrid ya es el 11.
+        ->and($data['recentVaccines'])->toBe([]);
+});

@@ -254,7 +254,7 @@
                     <td class="row-cell">
                         <table style="width: 100%; border-collapse: collapse;">
                             <tr>
-                                <td style="padding: 0; font-size: 10px; color: #7a6f66;">Sueño más largo del periodo<br>{{ \Carbon\CarbonImmutable::parse($sleep['longest_sleep']['date'])->translatedFormat('j \d\e F') }}</td>
+                                <td style="padding: 0; font-size: 10px; color: #7a6f66;">Sueño más largo del periodo<br>{{ $local($sleep['longest_sleep']['date'])->translatedFormat('j \d\e F') }}</td>
                                 <td style="padding: 0; text-align: right; font-size: 16px; font-weight: bold; color: {{ $colors['sleep'] }};">{{ $fmtMin($sleep['longest_sleep']['minutes']) }}</td>
                             </tr>
                         </table>
@@ -327,7 +327,7 @@
     @if ($temperature !== null)
         @php
             $fmtCelsius = fn ($c) => number_format($c, 1, ',', '').' °C';
-            $fmtWhen = fn ($at) => \Carbon\CarbonImmutable::parse($at)->translatedFormat('j M, H:i');
+            $fmtWhen = fn ($at) => $local($at)->translatedFormat('j M, H:i');
         @endphp
         <div class="card" style="page-break-inside: avoid;">
             <div class="card-title"><span class="bar" style="background: #c0603f;"></span>Temperatura</div>
@@ -346,7 +346,7 @@
                         <img src="{{ $temperatureChart }}" alt="" style="width: 100%; height: auto;" />
                         <table style="width: 100%; border-collapse: collapse;">
                             <tr>
-                                <td style="padding: 0; font-size: 8px; color: #a3968a;">{{ \Carbon\CarbonImmutable::parse($temperature['from'] ?? $temperature['readings'][0]['at'])->translatedFormat('j M') }}</td>
+                                <td style="padding: 0; font-size: 8px; color: #a3968a;">{{ $local($temperature['from'] ?? $temperature['readings'][0]['at'])->translatedFormat('j M') }}</td>
                                 <td style="padding: 0; font-size: 8px; color: #a3968a; text-align: center;">- - 38 °C · azul baja, verde normal, ámbar algo alta, rojo alta</td>
                                 <td style="padding: 0; font-size: 8px; color: #a3968a; text-align: right;">ahora</td>
                             </tr>
@@ -366,7 +366,7 @@
             <div class="card-title"><span class="bar" style="background: {{ $colors['growth'] }};"></span>Vacunas y revisiones</div>
             @include('pdf.partials.tiles', ['tiles' => [
                 ['label' => 'Vacunas puestas', 'value' => $vaccinations['given'].'/'.$vaccinations['total'], 'note' => $vaccinations['overdue'] > 0 ? $vaccinations['overdue'].' con fecha pasada' : null],
-                ['label' => 'Próxima revisión', 'value' => $vaccinations['next_checkup'] !== null ? ($vaccinations['next_checkup']['reason'] ?: 'Revisión') : null, 'note' => $vaccinations['next_checkup'] !== null ? \Carbon\CarbonImmutable::parse($vaccinations['next_checkup']['at'])->translatedFormat('j M Y, H:i') : null],
+                ['label' => 'Próxima revisión', 'value' => $vaccinations['next_checkup'] !== null ? ($vaccinations['next_checkup']['reason'] ?: 'Revisión') : null, 'note' => $vaccinations['next_checkup'] !== null ? $local($vaccinations['next_checkup']['at'])->translatedFormat('j M Y, H:i') : null],
             ]])
             @foreach ([['Próximas', $vaccinations['upcoming_list']], ['Puestas', $vaccinations['given_list']]] as [$listTitle, $list])
                 @if (count($list) > 0)

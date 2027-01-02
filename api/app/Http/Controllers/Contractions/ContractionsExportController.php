@@ -45,6 +45,9 @@ class ContractionsExportController extends Controller
         // contraction gets the highest number, not #1) as the app's own
         // ContractionTimeline.vue - this used to go oldest-first instead,
         // inverted from what the app actually shows.
+        // Todo lo que se imprime va en la hora de quien lo pide (el servidor trabaja en UTC):
+        // también decide en qué día cae cada contracción.
+        $tz = BabyAgeHeadline::resolveTimezone($timezone);
         $contractions = $baby->contractions()->orderByDesc('started_at')->get()->values();
         $total = $contractions->count();
 
@@ -57,9 +60,9 @@ class ContractionsExportController extends Controller
         $durationSeconds = [];
         $intervalSeconds = [];
 
-        $rows = $contractions->map(function ($contraction, $index) use ($contractions, $total, &$durationSeconds, &$intervalSeconds) {
-            $startedAt = CarbonImmutable::parse($contraction->started_at);
-            $endedAt = $contraction->ended_at ? CarbonImmutable::parse($contraction->ended_at) : null;
+        $rows = $contractions->map(function ($contraction, $index) use ($contractions, $total, $tz, &$durationSeconds, &$intervalSeconds) {
+            $startedAt = CarbonImmutable::parse($contraction->started_at)->setTimezone($tz);
+            $endedAt = $contraction->ended_at ? CarbonImmutable::parse($contraction->ended_at)->setTimezone($tz) : null;
 
             if ($endedAt !== null) {
                 $durationSeconds[] = $startedAt->diffInSeconds($endedAt);
@@ -95,7 +98,7 @@ class ContractionsExportController extends Controller
             ];
         });
 
-        $waterBrokeAt = $baby->water_broke_at ? CarbonImmutable::parse($baby->water_broke_at) : null;
+        $waterBrokeAt = $baby->water_broke_at ? CarbonImmutable::parse($baby->water_broke_at)->setTimezone($tz) : null;
 
         // The water-break marker sorts in among the contraction rows by
         // its own timestamp (newest-first, same as everything else) -
@@ -125,7 +128,7 @@ class ContractionsExportController extends Controller
             'boltOff' => $this->boltDataUri('#e8ddd0'),
             'waterIcon' => $this->waterIconDataUri(),
             'logo' => $this->logoDataUri(),
-            'generatedAt' => CarbonImmutable::now(),
+            'generatedAt' => CarbonImmutable::now($tz),
             'totalContractions' => $total,
             'avgDuration' => $durationSeconds ? $this->formatSeconds(array_sum($durationSeconds) / count($durationSeconds)) : null,
             'avgInterval' => $intervalSeconds ? $this->formatSeconds(array_sum($intervalSeconds) / count($intervalSeconds)) : null,

@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class PasswordResetController extends Controller
 {
@@ -22,11 +23,16 @@ class PasswordResetController extends Controller
      * repetidamente. Password::sendResetLink() ya se encarga por su cuenta
      * de no enviar nada cuando el usuario no existe, así que ignorar aquí
      * su estado no cambia el comportamiento real, solo lo que ve quien hace
-     * la petición.
+     * la petición. Con el correo caído, lo mismo: el 500 solo salía si la cuenta
+     * existía. El fallo queda registrado.
      */
     public function sendResetLink(ForgotPasswordRequest $request): JsonResponse
     {
-        Password::sendResetLink($request->only('email'));
+        try {
+            Password::sendResetLink($request->only('email'));
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return response()->json(['message' => __(Password::RESET_LINK_SENT)]);
     }

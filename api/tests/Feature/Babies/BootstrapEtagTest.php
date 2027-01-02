@@ -27,14 +27,14 @@ it('answers 304 without a body while nothing changed, also with a weak etag', fu
     $user = actingAsUser();
     $baby = babyWithEtag($user);
 
-    $first = $this->getJson("/api/babies/{$baby->id}/bootstrap")->assertOk();
+    $first = getSettled("/api/babies/{$baby->id}/bootstrap")->assertOk();
     $etag = $first->headers->get('ETag');
     expect($etag)->not->toBeEmpty();
 
-    $this->getJson("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => $etag])
+    getSettled("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => $etag])
         ->assertStatus(304)
         ->assertHeader('ETag', $etag);
-    $this->getJson("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => 'W/'.$etag])->assertStatus(304);
+    getSettled("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => 'W/'.$etag])->assertStatus(304);
 });
 
 it('changes the etag when anything the dashboard shows changes', function () {
@@ -61,11 +61,11 @@ it('changes the etag when anything the dashboard shows changes', function () {
     ];
 
     foreach ($changes as $name => $change) {
-        $etag = $this->getJson("/api/babies/{$baby->id}/bootstrap")->headers->get('ETag');
+        $etag = getSettled("/api/babies/{$baby->id}/bootstrap")->headers->get('ETag');
         $this->travel(2)->seconds(); // updated_at tiene resolución de segundos
         $change();
 
-        $after = $this->getJson("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => $etag]);
+        $after = getSettled("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => $etag]);
 
         expect($after->status())->toBe(200, "no cambió la huella tras {$name}")
             ->and($after->headers->get('ETag'))->not->toBe($etag);
@@ -76,13 +76,13 @@ it('changes the etag with the time zone and the day of the alerts window, which 
     $user = actingAsUser();
     $baby = babyWithEtag($user);
 
-    $base = $this->getJson("/api/babies/{$baby->id}/bootstrap?tz=Europe/Madrid&since=2026-10-05T10:00:00Z")->headers->get('ETag');
+    $base = getSettled("/api/babies/{$baby->id}/bootstrap?tz=Europe/Madrid&since=2026-10-05T10:00:00Z")->headers->get('ETag');
 
     // Misma ventana de avisos (mismo día) y misma zona: la misma huella.
-    expect($this->getJson("/api/babies/{$baby->id}/bootstrap?tz=Europe/Madrid&since=2026-10-05T23:59:59Z")->headers->get('ETag'))->toBe($base);
+    expect(getSettled("/api/babies/{$baby->id}/bootstrap?tz=Europe/Madrid&since=2026-10-05T23:59:59Z")->headers->get('ETag'))->toBe($base);
     // Otra zona u otro día: otra huella.
-    expect($this->getJson("/api/babies/{$baby->id}/bootstrap?tz=UTC&since=2026-10-05T10:00:00Z")->headers->get('ETag'))->not->toBe($base);
-    expect($this->getJson("/api/babies/{$baby->id}/bootstrap?tz=Europe/Madrid&since=2026-10-06T10:00:00Z")->headers->get('ETag'))->not->toBe($base);
+    expect(getSettled("/api/babies/{$baby->id}/bootstrap?tz=UTC&since=2026-10-05T10:00:00Z")->headers->get('ETag'))->not->toBe($base);
+    expect(getSettled("/api/babies/{$baby->id}/bootstrap?tz=Europe/Madrid&since=2026-10-06T10:00:00Z")->headers->get('ETag'))->not->toBe($base);
 });
 
 it('changes the etag every half life of the signed photo urls only while there are photos', function () {
@@ -91,16 +91,16 @@ it('changes the etag every half life of the signed photo urls only while there a
     $withPhotos = babyWithEtag($user);
     Milestone::factory()->for($withPhotos)->for($user, 'loggedBy')->create(['photo_path' => 'milestones/1/foto.webp']);
 
-    $this->travelTo(now()->setTime(10, 0));
+    $this->travelTo(now()->addDay()->setTime(10, 0));
     $before = [
-        $this->getJson("/api/babies/{$withoutPhotos->id}/bootstrap")->headers->get('ETag'),
-        $this->getJson("/api/babies/{$withPhotos->id}/bootstrap")->headers->get('ETag'),
+        getSettled("/api/babies/{$withoutPhotos->id}/bootstrap")->headers->get('ETag'),
+        getSettled("/api/babies/{$withPhotos->id}/bootstrap")->headers->get('ETag'),
     ];
 
     $this->travel(16)->minutes();
     $after = [
-        $this->getJson("/api/babies/{$withoutPhotos->id}/bootstrap")->headers->get('ETag'),
-        $this->getJson("/api/babies/{$withPhotos->id}/bootstrap")->headers->get('ETag'),
+        getSettled("/api/babies/{$withoutPhotos->id}/bootstrap")->headers->get('ETag'),
+        getSettled("/api/babies/{$withPhotos->id}/bootstrap")->headers->get('ETag'),
     ];
 
     // Sin fotos no caduca nada: sigue valiendo. Con fotos, la URL firmada se renueva.
@@ -111,13 +111,13 @@ it('changes the etag every half life of the signed photo urls only while there a
 it('checks "has anything changed" with a single query on top of the permission and the baby', function () {
     $user = actingAsUser();
     $baby = babyWithEtag($user);
-    $etag = $this->getJson("/api/babies/{$baby->id}/bootstrap")->headers->get('ETag');
+    $etag = getSettled("/api/babies/{$baby->id}/bootstrap")->headers->get('ETag');
 
     $queries = [];
     DB::listen(function ($query) use (&$queries) {
         $queries[] = $query->sql;
     });
-    $this->getJson("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => $etag])->assertStatus(304);
+    getSettled("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => $etag])->assertStatus(304);
 
     $versionQueries = array_filter($queries, fn ($sql) => str_contains($sql, 'union all'));
     expect($versionQueries)->toHaveCount(1)
@@ -127,7 +127,7 @@ it('checks "has anything changed" with a single query on top of the permission a
 it('does not hand a 304 to someone who is not a caregiver of the baby', function () {
     $user = actingAsUser();
     $baby = babyWithEtag($user);
-    $etag = $this->getJson("/api/babies/{$baby->id}/bootstrap")->headers->get('ETag');
+    $etag = getSettled("/api/babies/{$baby->id}/bootstrap")->headers->get('ETag');
 
     $this->actingAs(User::factory()->create(), 'sanctum')
         ->getJson("/api/babies/{$baby->id}/bootstrap", ['If-None-Match' => $etag])

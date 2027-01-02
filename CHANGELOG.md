@@ -7,6 +7,28 @@ proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Revisión de enero de 2027
+
+- **Al pasar la medianoche, "hoy" cambia solo.** Con la app abierta o minimizada, el resumen,
+  el ritmo y la vitamina D se quedaban en el día anterior, y "Dar" apuntaba la dosis con la
+  fecha de ayer. Un día pasado elegido a mano no se toca.
+- **Borrar o cambiar un registro mientras se está enviando** ya no lo hace reaparecer ni pierde
+  el cambio: si el envío pudo llegar al servidor, el borrado o la edición se mandan detrás.
+- **Cambiar de bebé sin conexión nunca enseña el historial del otro**: se ve vacío y con un
+  aviso de que faltan sus datos, que se piden solos al volver la red.
+- **Un día sin cargar ya no parece un día sin registros**: pone "Cargando ese día…" o "No se ha
+  podido cargar ese día". Ayer y anteayer salen al instante, también sin conexión, si ya están
+  en el móvil. Estadísticas y Vacunas avisan cuando falta algo por cargar.
+- **Un registro que el servidor rechaza avisa en cualquier pantalla**, no solo en la de inicio.
+- **El día pedido al servidor es el de tu zona horaria**, no el de UTC: al oeste de Greenwich
+  faltaban los registros de la noche.
+- **El código de invitación vale en minúsculas, con espacios o con guiones.**
+- **Cada ruta tiene su propio límite de peticiones**: guardar seis hitos en un minuto dejaba sin
+  poder cambiar la contraseña ni la foto.
+- **Los errores de conexión se dicen como tales**: sin cobertura, el inicio de sesión ya no
+  culpa a la contraseña.
+- Dependencias al día, sin avisos de seguridad en `npm audit` ni `composer audit`.
+
 ### Modo sin conexión: lo que acabas de registrar se ve al volver a la app
 
 - **Lo pendiente de enviar se ve al arrancar.** Al abrir la app se pintaba la copia local

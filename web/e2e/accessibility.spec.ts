@@ -95,6 +95,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
   test(`the sheets pass axe in the ${scheme} theme`, async ({ page, request }) => {
     test.setTimeout(150_000)
+    page.setDefaultTimeout(20_000)
     const session = await createSession(request)
     await fillDiary(request, session)
     await signIn(page, session)
@@ -112,6 +113,8 @@ for (const scheme of ['light', 'dark'] as const) {
       /^\+ Pañal/,
       /^\+ Hito/,
       /^\+ Medida/,
+      // La tarjeta de temperatura (por defecto no está en la barra de abajo).
+      /^\+ Añadir$/,
       'Ajustes del bebé',
       'Tu cuenta',
     ]
@@ -126,6 +129,12 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.keyboard.press('Escape')
       await expect(page.locator(OPEN_SHEET)).toHaveCount(0)
     }
+
+    // El visor de hitos no es una hoja: ocupa toda la pantalla.
+    await page.getByRole('button', { name: 'Primera sonrisa' }).first().click()
+    const viewer = '[role="dialog"][aria-label="Primera sonrisa"]'
+    await expect(page.locator(viewer)).toBeVisible()
+    found.push(...(await violations(page, viewer)).map((v) => `visor de hitos → ${v}`))
 
     expect(found).toEqual([])
   })

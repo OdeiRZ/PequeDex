@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Contractions;
 use App\Http\Controllers\Controller;
 use App\Models\Baby;
 use App\Services\Babies\BabyAgeHeadline;
+use App\Services\Support\Localized;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -118,7 +119,7 @@ class ContractionsExportController extends Controller
         // Grouped by calendar day for the section headers in the PDF -
         // groups come out newest-day-first too, since $entries is
         // already in that order and groupBy keeps first-seen order.
-        $groups = $entries->groupBy(fn ($row) => $row['sort_at']->translatedFormat('d \d\e F \d\e Y'));
+        $groups = $entries->groupBy(fn ($row) => Localized::longDate($row['sort_at']));
 
         return [
             'groups' => $groups,

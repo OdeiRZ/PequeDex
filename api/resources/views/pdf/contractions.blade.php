@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="{{ app()->getLocale() }}">
 <head>
     <meta charset="utf-8">
-    <title>Contracciones</title>
+    <title>{{ __('Contracciones') }}</title>
     <style>
         /* dompdf only understands a subset of CSS - kept deliberately
            plain (no flex/grid) to render reliably. Colors/shapes echo the
@@ -79,8 +79,8 @@
     </style>
 </head>
 <body>
-    <div class="header">Generado el {{ $generatedAt->translatedFormat('j \d\e F \d\e Y, H:i') }}</div>
-    <h1>Contracciones</h1>
+    <div class="header">{{ __('Generado el :date', ['date' => \App\Services\Support\Localized::longDate($generatedAt, true)]) }}</div>
+    <h1>{{ __('Contracciones') }}</h1>
 
     <table class="baby-card">
         <tr>
@@ -91,13 +91,13 @@
                     <table class="baby-card-inner">
                         <tr>
                             <td style="text-align: left;">
-                                <span class="baby-card-name">{{ $baby->name ?: 'Bebé' }}</span>
+                                <span class="baby-card-name">{{ $baby->name ?: __('Bebé') }}</span>
                             </td>
                             <td style="text-align: right; width: 38%;">
                                 @if ($baby->sex?->value === 'nino')
-                                    <span class="baby-card-sex">Niño</span>
+                                    <span class="baby-card-sex">{{ __('Niño') }}</span>
                                 @elseif ($baby->sex?->value === 'nina')
-                                    <span class="baby-card-sex">Niña</span>
+                                    <span class="baby-card-sex">{{ __('Niña') }}</span>
                                 @endif
                             </td>
                         </tr>
@@ -111,9 +111,9 @@
                             </td>
                             <td style="text-align: right; width: 38%; vertical-align: bottom;">
                                 @if ($babyAge['type'] === 'born' && $baby->birth_date)
-                                    <span class="baby-card-born">Nació el {{ \Carbon\CarbonImmutable::parse($baby->birth_date)->translatedFormat('j \d\e F \d\e Y') }}</span>
+                                    <span class="baby-card-born">{{ __('Nació el :date', ['date' => \App\Services\Support\Localized::longDate(\Carbon\CarbonImmutable::parse($baby->birth_date))]) }}</span>
                                 @elseif ($baby->due_date)
-                                    <span class="baby-card-born">Fecha prevista: {{ \Carbon\CarbonImmutable::parse($baby->due_date)->translatedFormat('j \d\e F \d\e Y') }}</span>
+                                    <span class="baby-card-born">{{ __('Fecha prevista: :date', ['date' => \App\Services\Support\Localized::longDate(\Carbon\CarbonImmutable::parse($baby->due_date))]) }}</span>
                                 @endif
                             </td>
                         </tr>
@@ -126,15 +126,15 @@
     <table class="stats-bar">
         <tr>
             <td>
-                <span class="stats-label">Contracciones</span>
+                <span class="stats-label">{{ __('Contracciones') }}</span>
                 <span class="stats-value">{{ $totalContractions }}</span>
             </td>
             <td>
-                <span class="stats-label">Duración media</span>
+                <span class="stats-label">{{ __('Duración media') }}</span>
                 <span class="stats-value">{{ $avgDuration ?? '—' }}</span>
             </td>
             <td>
-                <span class="stats-label">Intervalo medio</span>
+                <span class="stats-label">{{ __('Intervalo medio') }}</span>
                 <span class="stats-value">{{ $avgInterval ?? '—' }}</span>
             </td>
         </tr>
@@ -144,10 +144,10 @@
         <thead>
             <tr>
                 <th style="width: 7%;">#</th>
-                <th style="width: 29%;">Inicio de contracción</th>
-                <th style="width: 29%;">Fin de contracción</th>
-                <th style="width: 16%;">Duración</th>
-                <th class="num" style="width: 19%;">Intensidad</th>
+                <th style="width: 29%;">{{ __('Inicio de contracción') }}</th>
+                <th style="width: 29%;">{{ __('Fin de contracción') }}</th>
+                <th style="width: 16%;">{{ __('Duración') }}</th>
+                <th class="num" style="width: 19%;">{{ __('Intensidad') }}</th>
             </tr>
         </thead>
         <tbody>
@@ -159,14 +159,14 @@
                     @if ($row['type'] === 'water')
                         <tr class="water-row">
                             <td><img src="{{ $waterIcon }}" class="water-row-icon" alt="" /></td>
-                            <td>{{ $row['at']->translatedFormat('j \d\e F, H:i') }}</td>
-                            <td colspan="3">Rotura de bolsa de aguas</td>
+                            <td>{{ \App\Services\Support\Localized::dayAndMonth($row['at'], true) }}</td>
+                            <td colspan="3">{{ __('Rotura de bolsa de aguas') }}</td>
                         </tr>
                     @else
                         <tr>
                             <td class="num-cell">#{{ $row['number'] }}</td>
-                            <td>{{ $row['started_at']->translatedFormat('j \d\e F, H:i') }}</td>
-                            <td>{{ $row['ended_at']?->translatedFormat('j \d\e F, H:i') ?? '—' }}</td>
+                            <td>{{ \App\Services\Support\Localized::dayAndMonth($row['started_at'], true) }}</td>
+                            <td>{{ $row['ended_at'] ? \App\Services\Support\Localized::dayAndMonth($row['ended_at'], true) : '—' }}</td>
                             <td class="duration">{{ $row['duration'] ?? '—' }}</td>
                             <td class="bolts">
                                 @for ($bolt = 0; $bolt < 3; $bolt++)
@@ -177,7 +177,7 @@
                         @if ($row['interval'] !== null)
                             <tr class="interval-row">
                                 <td colspan="5">
-                                    <span class="interval-pill">Intervalo: <b>{{ $row['interval'] }}</b></span>
+                                    <span class="interval-pill">{{ __('Intervalo') }}: <b>{{ $row['interval'] }}</b></span>
                                 </td>
                             </tr>
                         @endif
@@ -187,6 +187,6 @@
         </tbody>
     </table>
 
-    <div class="footer"><img src="{{ $logo }}" alt="" />PequeDex · Contador de contracciones</div>
+    <div class="footer"><img src="{{ $logo }}" alt="" />PequeDex · {{ __('Contador de contracciones') }}</div>
 </body>
 </html>

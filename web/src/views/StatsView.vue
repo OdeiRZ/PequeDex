@@ -562,7 +562,7 @@ async function onExportPdf(mode: StatsExportMode) {
             },
           )
     const blob = await babies.exportStatsPdf(payload)
-    downloadBlob(blob, mode === 'summary' ? 'resumen-consulta.pdf' : 'estadisticas.pdf')
+    downloadBlob(blob, t(`stats.exportSheet.fileNames.${mode}`))
     justExported.value = true
     feedback.downloadDone()
     clearTimeout(justExportedTimer)

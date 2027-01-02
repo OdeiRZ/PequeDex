@@ -82,7 +82,7 @@ class BabyAgeHeadline
      */
     private static function born(int $days): array
     {
-        return ['type' => 'born', 'value' => $days, 'unit' => $days === 1 ? 'día' : 'días', 'special' => null];
+        return ['type' => 'born', 'value' => $days, 'unit' => $days === 1 ? __('día') : __('días'), 'special' => null];
     }
 
     /**
@@ -90,10 +90,12 @@ class BabyAgeHeadline
      */
     private static function bornWeeks(int $weeks, int $extraDays): array
     {
-        $unit = $weeks === 1 ? 'semana' : 'semanas';
+        $unit = $weeks === 1 ? __('semana') : __('semanas');
 
         if ($extraDays > 0) {
-            $unit .= ' y '.$extraDays.($extraDays === 1 ? ' día' : ' días');
+            $unit = $extraDays === 1
+                ? __(':unit y 1 día', ['unit' => $unit])
+                : __(':unit y :count días', ['unit' => $unit, 'count' => $extraDays]);
         }
 
         return ['type' => 'born', 'value' => $weeks, 'unit' => $unit, 'special' => null];
@@ -104,7 +106,14 @@ class BabyAgeHeadline
      */
     private static function bornMonths(int $months, bool $half): array
     {
-        return ['type' => 'born', 'value' => $months, 'unit' => ($months === 1 ? 'mes' : 'meses').($half ? ' y medio' : ''), 'special' => null];
+        $unit = $months === 1 ? __('mes') : __('meses');
+
+        return [
+            'type' => 'born',
+            'value' => $months,
+            'unit' => $half ? __(':unit y medio', ['unit' => $unit]) : $unit,
+            'special' => null,
+        ];
     }
 
     /**
@@ -113,13 +122,13 @@ class BabyAgeHeadline
     private static function expecting(int $daysUntilDue): array
     {
         if ($daysUntilDue === 0) {
-            return ['type' => 'expecting', 'value' => null, 'unit' => null, 'special' => '¡Puede ser hoy!'];
+            return ['type' => 'expecting', 'value' => null, 'unit' => null, 'special' => __('¡Puede ser hoy!')];
         }
 
         return [
             'type' => 'expecting',
             'value' => $daysUntilDue,
-            'unit' => $daysUntilDue === 1 ? 'día' : 'días',
+            'unit' => $daysUntilDue === 1 ? __('día') : __('días'),
             'special' => null,
         ];
     }

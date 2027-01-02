@@ -137,6 +137,7 @@ export default {
     hospitalBody:
       'Your water broke. Head to the hospital when your midwife or doctor tells you to.',
     breakInfoTitle: 'Water breaking',
+    exportFileName: 'contractions.pdf',
     breakButton: 'Water breaking',
     breakInfoLabel: 'Date and time',
     breakReset: 'False alarm',
@@ -290,6 +291,7 @@ export default {
       questions: 'Questions for the check-up',
       questionsPlaceholder: 'For example: is it normal to go 3 days without a dirty diaper?',
       download: 'Download',
+      fileNames: { full: 'statistics.pdf', summary: 'check-up-summary.pdf' },
     },
     hourBucket: {
       dawn: 'Early morning',

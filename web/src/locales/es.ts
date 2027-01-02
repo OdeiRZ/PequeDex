@@ -138,6 +138,7 @@ export default {
     hospitalBody:
       'Tu bolsa de aguas se rompió. Ve al hospital cuando tu matrona o médico te lo indique.',
     breakInfoTitle: 'Rotura de bolsa de aguas',
+    exportFileName: 'contracciones.pdf',
     breakButton: 'Rotura de bolsa de aguas',
     breakInfoLabel: 'Fecha y hora',
     breakReset: 'Falsa alarma',
@@ -291,6 +292,7 @@ export default {
       questions: 'Preguntas para la consulta',
       questionsPlaceholder: 'Por ejemplo: ¿es normal que lleve 3 días sin caca?',
       download: 'Descargar',
+      fileNames: { full: 'estadisticas.pdf', summary: 'resumen-consulta.pdf' },
     },
     hourBucket: {
       dawn: 'Madrugada',

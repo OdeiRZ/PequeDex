@@ -34,7 +34,7 @@ class StoreGrowthMeasurementRequest extends FormRequest
      */
     public function messages(): array
     {
-        $needOne = 'Introduce al menos el peso, la altura o el perímetro craneal.';
+        $needOne = __('Introduce al menos el peso, la altura o el perímetro craneal.');
 
         return [
             ...$this->dateFieldMessages('measured_at', 'la fecha de la medida'),
@@ -44,6 +44,9 @@ class StoreGrowthMeasurementRequest extends FormRequest
             'weight_grams.min' => __('El peso debe ser mayor que 0.'),
             'height_cm.min' => __('La altura debe ser mayor que 0.'),
             'head_circumference_cm.min' => __('El perímetro craneal debe ser mayor que 0.'),
+            'weight_grams.max' => __('El peso no puede pasar de 30 kg.'),
+            'height_cm.max' => __('La altura no puede pasar de 150 cm.'),
+            'head_circumference_cm.max' => __('El perímetro craneal no puede pasar de 80 cm.'),
         ];
     }
 }

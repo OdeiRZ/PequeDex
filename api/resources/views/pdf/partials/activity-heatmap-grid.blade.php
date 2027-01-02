@@ -6,7 +6,8 @@
      casilla con actividad lleva su número escrito, y debajo va una
      leyenda de la escala de color. --}}
 @php
-    $dayLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    // 2024-01-01 es lunes: solo sirve de ancla para sacar el nombre corto de cada día.
+    $dayLabels = array_map(fn ($day) => \Illuminate\Support\Str::ucfirst(rtrim(\Carbon\CarbonImmutable::create(2024, 1, 1 + $day)->translatedFormat('D'), '.')), range(0, 6));
 @endphp
 <table style="width: 100%; border-collapse: collapse; margin: 0 0 6px; table-layout: fixed;">
     <tr>
@@ -31,11 +32,11 @@
 </table>
 <table style="border-collapse: collapse; margin: 0 0 14px 26px;">
     <tr>
-        <td style="font-size: 8px; color: #7a6f66; padding-right: 6px;">Menos</td>
+        <td style="font-size: 8px; color: #7a6f66; padding-right: 6px;">{{ __('Menos') }}</td>
         <td style="width: 14px; height: 10px; background-color: #f6f1ec; border: 1px solid #ffffff;"></td>
         @foreach ([0.25, 0.5, 0.75, 1] as $step)
             <td style="width: 14px; height: 10px; background-color: rgba(201, 138, 62, {{ $step }}); border: 1px solid #ffffff;"></td>
         @endforeach
-        <td style="font-size: 8px; color: #7a6f66; padding-left: 6px;">Más (máx. {{ $heatmapMax }} en una hora)</td>
+        <td style="font-size: 8px; color: #7a6f66; padding-left: 6px;">{{ __('Más (máx. :max en una hora)', ['max' => $heatmapMax]) }}</td>
     </tr>
 </table>

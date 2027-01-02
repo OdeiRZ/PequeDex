@@ -367,7 +367,7 @@ async function onExportPdf() {
   exporting.value = true
   try {
     const blob = await babies.exportContractionsPdf()
-    downloadBlob(blob, 'contracciones.pdf')
+    downloadBlob(blob, t('contractions.exportFileName'))
     justExported.value = true
     feedback.downloadDone()
     // Cleared and rescheduled rather than left to fire unconditionally -

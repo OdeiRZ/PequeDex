@@ -158,3 +158,24 @@ it('prints the times, and groups by day, in the time zone of whoever asks for it
     $html = view('pdf.contractions', $data)->render();
     expect($html)->toContain('00:30')->toContain('00:31')->not->toContain('22:30');
 });
+
+it('writes the contractions PDF in the language the app is in', function () {
+    $this->travelTo('2026-09-16 23:30:00');
+    $user = actingAsUser();
+    $baby = Baby::factory()->create(['name' => 'Ana', 'birth_date' => null, 'due_date' => '2026-09-20', 'water_broke_at' => '2026-09-16 21:30:00']);
+    $baby->users()->attach($user);
+    Contraction::factory()->for($baby)->for($user, 'loggedBy')->count(2)->sequence(
+        ['started_at' => '2026-09-16 22:20:00', 'ended_at' => '2026-09-16 22:21:00'],
+        ['started_at' => '2026-09-16 22:30:00', 'ended_at' => '2026-09-16 22:31:00'],
+    )->create();
+
+    app()->setLocale('en');
+    $html = view('pdf.contractions', app(ContractionsExportController::class)->buildViewData($baby->fresh(), 'UTC'))->render();
+    $text = strip_tags(preg_replace('/<style.*?<\/style>/s', '', $html));
+
+    expect($text)->toContain('Due date: 20 September 2026')
+        ->toContain('Water breaking')
+        ->toContain('16 September, 22:30')
+        ->toContain('Interval:')
+        ->and(preg_match('/[áéíóúñ¿¡]|\b(de|el|la|contracciones|intervalo|fecha)\b/iu', $text))->toBe(0);
+});

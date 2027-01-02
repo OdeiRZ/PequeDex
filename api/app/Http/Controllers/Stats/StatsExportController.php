@@ -7,12 +7,19 @@ use App\Http\Requests\Stats\ExportStatsRequest;
 use App\Models\Baby;
 use App\Services\Babies\BabyAgeHeadline;
 use App\Services\Growth\WhoGrowthStandards;
+use App\Services\Support\Localized;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 
 class StatsExportController extends Controller
 {
+    /*
+     * Los rótulos de estas constantes se traducen al usarlos, con `__()` (sus versiones en
+     * inglés están en lang/en.json).
+     */
+
     /** Mismos rótulos cortos que `stats.hourBucket.*` bajo las barras
      * de HourBucketChart.vue en pantalla. */
     private const HOUR_BUCKET_LABELS = [
@@ -25,8 +32,6 @@ class StatsExportController extends Controller
     /** La pantalla hace scroll horizontal con todas las semanas; en
      * papel no hay scroll, así que se pintan solo las más recientes. */
     private const MAX_TREND_WEEKS = 12;
-
-    private const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
     private const PERIOD_LABELS = [
         '7d' => 'Últimos 7 días',
@@ -77,14 +82,14 @@ class StatsExportController extends Controller
             'generatedAt' => CarbonImmutable::now($tz),
             // Las horas llegan en UTC: las plantillas las imprimen en la hora de quien lo pide.
             'local' => fn (string $at) => CarbonImmutable::parse($at)->setTimezone($tz),
-            'periodLabel' => self::PERIOD_LABELS[$data['period']],
+            'periodLabel' => __(self::PERIOD_LABELS[$data['period']]),
             'deltaNotes' => $this->deltaNotes($data['period'], $data['period_deltas'] ?? null),
             'sleep' => $data['sleep'],
             'feed' => $data['feed'],
             'diaper' => $data['diaper'],
             'poopColorRows' => $this->poopColorRows($data['diaper']['poop_colors']),
             'lastPoopSince' => $lastPoopAt !== null
-                ? CarbonImmutable::parse($lastPoopAt)->locale('es')->diffForHumans()
+                ? CarbonImmutable::parse($lastPoopAt)->diffForHumans()
                 : null,
             'weekComparison' => $data['week_comparison'] ?? null,
             'sleepTrendPoints' => $this->weeklyTrendPoints($data['weekly_trend'], fn ($w) => $w['sleep_hours']),
@@ -101,12 +106,12 @@ class StatsExportController extends Controller
             'dailySleepPoints' => $this->dailySleepPoints($data['weekly_sleep_by_day']),
             'sleepRef' => $this->sleepReferenceNotes($data['sleep_reference'] ?? null),
             'growthMetrics' => [
-                $this->growthMetric($baby, 'weight', 'Peso', 'kg', 1, $data['growth']['weight_kg']),
-                $this->growthMetric($baby, 'height', 'Talla', 'cm', 0, $data['growth']['height_cm']),
-                $this->growthMetric($baby, 'head_circumference', 'Perímetro craneal', 'cm', 0, $data['growth']['head_circumference_cm']),
+                $this->growthMetric($baby, 'weight', __('Peso'), 'kg', 1, $data['growth']['weight_kg']),
+                $this->growthMetric($baby, 'height', __('Talla'), 'cm', 0, $data['growth']['height_cm']),
+                $this->growthMetric($baby, 'head_circumference', __('Perímetro craneal'), 'cm', 0, $data['growth']['head_circumference_cm']),
             ],
             'trendWeeksLimited' => count($data['weekly_trend']) > self::MAX_TREND_WEEKS,
-            'hourBucketLabels' => self::HOUR_BUCKET_LABELS,
+            'hourBucketLabels' => array_map(fn (string $label) => __($label), self::HOUR_BUCKET_LABELS),
             'logo' => $this->logoDataUri(),
             // Solo los usa el resumen para la consulta (pdf/consult-summary).
             'questions' => $data['questions'] ?? null,
@@ -193,17 +198,19 @@ class StatsExportController extends Controller
      */
     private function sleepReferenceNotes(?array $reference): array
     {
-        $verdicts = ['below' => 'por debajo', 'within' => 'dentro del rango', 'above' => 'por encima'];
+        $verdicts = ['below' => __('por debajo'), 'within' => __('dentro del rango'), 'above' => __('por encima')];
         $sources = ['nsf' => 'National Sleep Foundation', 'aasm' => 'AASM / AAP'];
         $total = $reference['total'] ?? null;
         $wake = $reference['wake_window'] ?? null;
 
-        $totalRange = $total !== null ? self::formatHours($total['min']).'–'.self::formatHours($total['max']).' h al día' : null;
+        $totalRange = $total !== null ? __(':min–:max h al día', ['min' => self::formatHours($total['min']), 'max' => self::formatHours($total['max'])]) : null;
         $totalVerdict = $total !== null && ($total['verdict'] ?? null) !== null ? $verdicts[$total['verdict']] : null;
 
         $wakeNote = null;
         if ($wake !== null) {
-            $wakeNote = 'Orientativo para su edad: '.self::formatMinutesShort($wake['min']).'–'.self::formatMinutesShort($wake['max']);
+            $wakeNote = __('Orientativo para su edad: :range', [
+                'range' => self::formatMinutesShort($wake['min']).'–'.self::formatMinutesShort($wake['max']),
+            ]);
             if (($wake['verdict'] ?? null) !== null) {
                 $wakeNote .= ' · '.$verdicts[$wake['verdict']];
             }
@@ -211,7 +218,7 @@ class StatsExportController extends Controller
 
         return [
             'total' => $total !== null
-                ? 'Recomendado para su edad: '.$totalRange.' ('.$sources[$total['source']].')'.($totalVerdict !== null ? ' · '.$totalVerdict : '')
+                ? __('Recomendado para su edad: :range (:source)', ['range' => $totalRange, 'source' => $sources[$total['source']]]).($totalVerdict !== null ? ' · '.$totalVerdict : '')
                 : null,
             'total_range' => $totalRange,
             'total_verdict_short' => $totalVerdict,
@@ -221,7 +228,7 @@ class StatsExportController extends Controller
 
     private static function formatHours(float|int $hours): string
     {
-        return rtrim(rtrim(number_format((float) $hours, 1, ',', ''), '0'), ',');
+        return Localized::number($hours, fmod((float) $hours, 1.0) === 0.0 ? 0 : 1);
     }
 
     /** "1h", "1h 15min", "45min" - como formatMinutesShort() del móvil. */
@@ -253,11 +260,11 @@ class StatsExportController extends Controller
             return array_fill_keys($keys, null);
         }
 
-        $suffix = $period === '30d' ? 'vs. los 30 días anteriores' : 'vs. los 7 días anteriores';
+        $suffix = $period === '30d' ? __('vs. los 30 días anteriores') : __('vs. los 7 días anteriores');
         $minutes = function (float $value) use ($suffix): string {
             $rounded = (int) round($value);
             if ($rounded === 0) {
-                return "Sin cambios $suffix";
+                return __('Sin cambios').' '.$suffix;
             }
             $abs = abs($rounded);
             $text = intdiv($abs, 60) > 0 ? intdiv($abs, 60).'h '.($abs % 60).'min' : $abs.'min';
@@ -265,8 +272,8 @@ class StatsExportController extends Controller
             return ($rounded > 0 ? '+' : '−').$text.' '.$suffix;
         };
         $perDay = fn (float $value): string => abs($value) < 0.05
-            ? "Sin cambios $suffix"
-            : ($value > 0 ? '+' : '−').number_format(abs($value), 1).' '.$suffix;
+            ? __('Sin cambios').' '.$suffix
+            : ($value > 0 ? '+' : '−').Localized::number(abs($value)).' '.$suffix;
 
         $notes = [];
         foreach ($keys as $key) {
@@ -287,7 +294,7 @@ class StatsExportController extends Controller
     private function poopColorRows(array $counts): array
     {
         return collect(self::POOP_COLORS)
-            ->map(fn (array $color, string $key) => [...$color, 'count' => (int) ($counts[$key] ?? 0)])
+            ->map(fn (array $color, string $key) => [...$color, 'label' => __($color['label']), 'count' => (int) ($counts[$key] ?? 0)])
             ->filter(fn (array $row) => $row['count'] > 0)
             ->values()
             ->all();
@@ -347,10 +354,16 @@ class StatsExportController extends Controller
 
         return [
             'total' => $total,
-            'peak' => ['day' => self::DAY_NAMES[$peak['day']], 'hour' => $peak['hour'], 'count' => $peak['count']],
-            'busiestDay' => ['day' => self::DAY_NAMES[$busiestDay], 'count' => $dayTotals[$busiestDay]],
+            'peak' => ['day' => self::dayName($peak['day']), 'hour' => $peak['hour'], 'count' => $peak['count']],
+            'busiestDay' => ['day' => self::dayName($busiestDay), 'count' => $dayTotals[$busiestDay]],
             'busiestHour' => ['hour' => $busiestHour, 'count' => $hourTotals[$busiestHour]],
         ];
+    }
+
+    /** Nombre del día, con 0 = lunes (2024-01-01 lo es: solo sirve de ancla). */
+    private static function dayName(int $day): string
+    {
+        return Str::ucfirst(CarbonImmutable::create(2024, 1, 1 + $day)->translatedFormat('l'));
     }
 
     /**

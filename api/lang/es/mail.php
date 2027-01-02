@@ -6,6 +6,8 @@ return [
     // notifications, not just password reset, so it lives at the top level.
     'trouble' => 'Si el botón no funciona, copia y pega esta URL en tu navegador:',
 
+    'rights' => 'Todos los derechos reservados.',
+
     'verify_email' => [
         'subject' => 'Confirma tu email de PequeDex',
         'greeting' => '¡Hola!',

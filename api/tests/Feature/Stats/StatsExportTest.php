@@ -179,7 +179,7 @@ it('formats the previous-period deltas the same way as the screen', function () 
         'longest_stretch_minutes' => '+25min vs. los 7 días anteriores',
         'total_sleep_minutes' => '−1h 10min vs. los 7 días anteriores',
         'feeds_per_day' => 'Sin cambios vs. los 7 días anteriores',
-        'pee_per_day' => '−0.4 vs. los 7 días anteriores',
+        'pee_per_day' => '−0,4 vs. los 7 días anteriores',
         'poop_per_day' => null,
     ]);
 });
@@ -775,4 +775,77 @@ it('prints every time in the time zone of whoever asks for the PDF', function ()
         ->and($summary)->toContain('10/08/2026 00:15')->toContain('21/08/2026 00:45')
         // Con "hoy" en UTC (día 10), la del 4 entraba en los últimos 7 días; en Madrid ya es el 11.
         ->and($data['recentVaccines'])->toBe([]);
+});
+
+/** El texto que se lee en la página: sin estilos ni etiquetas. */
+function visibleText(string $html): string
+{
+    $withoutStyles = preg_replace('/<style.*?<\/style>/s', '', $html);
+
+    return preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(str_replace('<', ' <', $withoutStyles))));
+}
+
+it('writes both PDFs entirely in the language the app is in', function () {
+    $this->travelTo('2026-08-30 12:00:00');
+    $user = actingAsUser();
+    $baby = Baby::factory()->create(['name' => 'Ana', 'sex' => 'nina', 'birth_date' => '2026-07-18']);
+    $baby->users()->attach($user);
+    $fever = ['celsius' => 38.5, 'at' => '2026-08-29T10:15:00.000Z'];
+    $growth = [
+        'points' => [['date' => '2026-08-01', 'value' => 4.5, 'percentile' => 55], ['date' => '2026-08-20', 'value' => 5.1, 'percentile' => 60]],
+        'latest_value' => 5.1, 'latest_percentile' => 60, 'gained' => 0.6, 'weekly_rate' => 0.2, 'count' => 2,
+    ];
+    $payload = [
+        ...validStatsPayload(),
+        'growth' => ['weight_kg' => $growth, 'height_cm' => $growth, 'head_circumference_cm' => $growth],
+        'temperature' => ['count' => 2, 'max' => $fever, 'latest' => $fever, 'readings' => [$fever], 'from' => '2026-08-23T22:00:00.000Z', 'high_count' => 1],
+        'sleep_reference' => [
+            'total' => ['min' => 14, 'max' => 17, 'source' => 'nsf', 'verdict' => 'within'],
+            'wake_window' => ['min' => 60, 'max' => 90, 'verdict' => 'above'],
+        ],
+        'vaccinations' => [
+            'given' => 1, 'total' => 3, 'overdue' => 1, 'upcoming' => 1,
+            'given_list' => [['name' => 'Hepatitis B', 'date' => '2026-08-28']],
+            'upcoming_list' => [['name' => 'Rotavirus', 'date' => null]],
+            'next_checkup' => ['at' => '2026-09-20T09:45:00.000Z', 'reason' => null],
+        ],
+    ];
+
+    app()->setLocale('en');
+    $controller = app(StatsExportController::class);
+    $pages = [
+        view('pdf.stats', $controller->buildViewData($baby, $payload))->render(),
+        view('pdf.consult-summary', $controller->buildViewData($baby, [...$payload, 'period' => '14d']))->render(),
+        // Sin fiebre y sin datos suficientes: los otros textos posibles.
+        view('pdf.consult-summary', $controller->buildViewData($baby, [...$payload, 'vaccinations' => null]))->render(),
+    ];
+
+    $spanish = '/[áéíóúñ¿¡]|\b(de|del|la|el|los|las|con|por|sin|al|una?|y|tomas?|sueño|edad|dosis|talla|peso)\b/iu';
+    foreach ($pages as $html) {
+        expect($html)->toContain('<html lang="en">');
+        preg_match_all($spanish, visibleText($html), $left);
+        expect($left[0])->toBe([]);
+    }
+    expect(visibleText($pages[0]))
+        ->toContain('Generated on 30 August 2026, 12:00')
+        ->toContain('6 weeks and 1 day')
+        ->toContain('Monday, 22:00')
+        ->toContain('38.5 °C')
+        ->toContain('Percentile 60')
+        ->and(visibleText($pages[1]))->toContain('Recommended: 14–17 h a day · within range');
+
+    app()->setLocale('es');
+    $full = visibleText(view('pdf.stats', $controller->buildViewData($baby, $payload))->render());
+    // Los decimales, con coma (en el PDF completo salían con punto).
+    expect($full)->toContain('Generado el 30 de agosto de 2026, 12:00')->toContain('5,1 kg')->toContain('38,5 °C');
+});
+
+it('downloads the PDF in the language of the request', function () {
+    $baby = babyForStatsExportTest(actingAsUser());
+
+    $this->withHeader('Accept-Language', 'en')
+        ->postJson("/api/babies/{$baby->id}/stats/export", validStatsPayload())
+        ->assertOk();
+
+    expect(app()->getLocale())->toBe('en');
 });

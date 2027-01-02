@@ -49,6 +49,7 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import StepperField from '@/components/StepperField.vue'
 import TemperatureCard from '@/components/TemperatureCard.vue'
 import TodaySummary from '@/components/TodaySummary.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import SoundsLinkCard from '@/components/SoundsLinkCard.vue'
 import StatsLinkCard from '@/components/StatsLinkCard.vue'
 import VitaminDReminderCard from '@/components/VitaminDReminderCard.vue'
@@ -994,11 +995,6 @@ const sleepEndedAt = ref('')
 const sleepStillOngoing = ref(true)
 const savingSleep = ref(false)
 const editingSleepId = ref<number | null>(null)
-
-function onToggleSleepStillOngoing() {
-  feedback.tap()
-  sleepStillOngoing.value = !sleepStillOngoing.value
-}
 
 function openSleepEdit(sleep: Sleep) {
   editingSleepId.value = sleep.id
@@ -2873,25 +2869,15 @@ const sleepPredictionDue = computed(() => {
             </div>
             <div>
               <span class="field-label">{{ t('dashboard.sleepForm.end') }}</span>
-              <div
+              <label
                 class="flex items-center justify-between gap-4 rounded-xl border border-border px-3 py-2.5"
               >
                 <span class="text-sm font-medium">{{ t('dashboard.sleepForm.stillOngoing') }}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  :aria-checked="sleepStillOngoing"
-                  :aria-label="t('dashboard.sleepForm.stillOngoing')"
-                  class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-                  :class="sleepStillOngoing ? 'bg-brand' : 'bg-surface-sunken'"
-                  @click="onToggleSleepStillOngoing"
-                >
-                  <span
-                    class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-                    :style="{ left: sleepStillOngoing ? '22px' : '2px' }"
-                  ></span>
-                </button>
-              </div>
+                <ToggleSwitch
+                  v-model="sleepStillOngoing"
+                  :label="t('dashboard.sleepForm.stillOngoing')"
+                />
+              </label>
               <!-- A diferencia de "Empieza", esta rueda no siempre está
                    presente - un sueño que sigue en curso no tiene fin
                    que elegir todavía, y a diferencia del <input
@@ -3434,25 +3420,15 @@ const sleepPredictionDue = computed(() => {
             </div>
 
             <div class="border-t border-border pt-4">
-              <div class="flex items-center justify-between gap-3">
+              <label class="flex items-center justify-between gap-3">
                 <span class="field-label mb-0">{{
                   t('dashboard.babySettings.vitaminD.title')
                 }}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  :aria-checked="vitaminDEnabled"
-                  :aria-label="t('dashboard.babySettings.vitaminD.enableLabel')"
-                  class="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-                  :class="vitaminDEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-                  @click="vitaminDEnabled = !vitaminDEnabled"
-                >
-                  <span
-                    class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all"
-                    :style="{ left: vitaminDEnabled ? '22px' : '2px' }"
-                  />
-                </button>
-              </div>
+                <ToggleSwitch
+                  v-model="vitaminDEnabled"
+                  :label="t('dashboard.babySettings.vitaminD.enableLabel')"
+                />
+              </label>
               <p class="mt-1 text-xs text-text-muted">
                 {{ t('dashboard.babySettings.vitaminD.description') }}
               </p>
@@ -3491,25 +3467,15 @@ const sleepPredictionDue = computed(() => {
             <!-- Vacunas y revisiones: por bebé, como la vitamina D. La
                  comunidad decide la plantilla de vacunas. -->
             <div class="border-t border-border pt-4">
-              <div class="flex items-center justify-between gap-3">
+              <label class="flex items-center justify-between gap-3">
                 <span class="field-label mb-0">{{
                   t('dashboard.babySettings.vaccinations.title')
                 }}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  :aria-checked="vaccinationsEnabled"
-                  :aria-label="t('dashboard.babySettings.vaccinations.title')"
-                  class="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-                  :class="vaccinationsEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-                  @click="vaccinationsEnabled = !vaccinationsEnabled"
-                >
-                  <span
-                    class="absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all"
-                    :style="{ left: vaccinationsEnabled ? '22px' : '2px' }"
-                  />
-                </button>
-              </div>
+                <ToggleSwitch
+                  v-model="vaccinationsEnabled"
+                  :label="t('dashboard.babySettings.vaccinations.title')"
+                />
+              </label>
               <p class="mt-1 text-xs text-text-muted">
                 {{ t('dashboard.babySettings.vaccinations.description') }}
               </p>

@@ -243,6 +243,7 @@
   --color-text: var(--text);
   --color-text-muted: var(--text-muted);
   --color-border: var(--border);
+  --color-field-border: var(--field-border);
   --color-brand: var(--brand);
   --color-brand-text: var(--brand-text);
   --color-brand-ink: var(--brand-ink);

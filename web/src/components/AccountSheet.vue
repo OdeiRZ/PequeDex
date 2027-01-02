@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { downloadBlob } from '@/lib/downloadBlob'
@@ -14,6 +14,7 @@ import ChipRadioGroup from '@/components/ChipRadioGroup.vue'
 import PasswordField from '@/components/PasswordField.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import SessionsSection from '@/components/SessionsSection.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { useFeedback } from '@/composables/useFeedback'
 import {
@@ -227,16 +228,127 @@ async function onRemoveAvatar() {
   }
 }
 
-// --- Ajustes: barra de accesos personalizable ---
+// --- Ajustes que se guardan al tocarlos ---
 
-const actionBarSelection = ref<Category[]>([...ALL_CATEGORIES])
+/**
+ * Un ajuste sin botón "Guardar": cambia en el acto, sin bloquear nada mientras se envía, y
+ * solo vuelve atrás si el servidor lo rechaza (y no se ha vuelto a tocar mientras tanto).
+ */
+function savedSetting<T>(stored: () => T, save: (value: T) => Promise<void>) {
+  const current = shallowRef(stored())
+  let lastSave = 0
 
-// 'milestone' no vive en esta lista - se pinta aparte, justo después
-// en la plantilla (mismo chip, misma posición al final), pero con su
-// propio estado/click ligados a `milestonesEnabled` en vez de a esta
-// selección: es el interruptor maestro de Hitos, no una preferencia
-// más de "qué icono muestro en la barra" (ver `onToggleMilestones` más
-// abajo).
+  async function choose(next: T) {
+    const previous = current.value
+    current.value = next
+
+    const thisSave = ++lastSave
+    try {
+      await save(next)
+    } catch {
+      if (thisSave === lastSave) {
+        current.value = previous
+        toast.show(t('profile.settingError'), 'error')
+      }
+    }
+  }
+
+  return {
+    current,
+    choose,
+    /** Vuelve a lo que tiene la cuenta. */
+    reset: () => {
+      current.value = stored()
+    },
+  }
+}
+
+// Los interruptores, por orden: primero qué se ve en el panel y luego cómo responde la app.
+const switches = [
+  {
+    title: 'profile.predictions.title',
+    description: 'profile.predictions.description',
+    ...savedSetting(
+      () => auth.user?.predictions_enabled ?? true,
+      (on) => auth.updatePredictionsEnabled(on),
+    ),
+  },
+  {
+    title: 'profile.todaySummary.title',
+    description: 'profile.todaySummary.description',
+    ...savedSetting(
+      () => auth.user?.today_summary_enabled ?? true,
+      (on) => auth.updateTodaySummaryEnabled(on),
+    ),
+  },
+  // Sonidos y Estadísticas solo muestran u ocultan su tarjeta del panel: la pantalla sigue
+  // accesible por su dirección.
+  {
+    title: 'profile.soundsEnabled.title',
+    description: 'profile.soundsEnabled.description',
+    ...savedSetting(
+      () => auth.user?.sounds_enabled ?? true,
+      (on) => auth.updateSoundsEnabled(on),
+    ),
+  },
+  {
+    title: 'profile.statsEnabled.title',
+    description: 'profile.statsEnabled.description',
+    ...savedSetting(
+      () => auth.user?.stats_enabled ?? true,
+      (on) => auth.updateStatsEnabled(on),
+    ),
+  },
+  {
+    title: 'profile.alertsEnabled.title',
+    description: 'profile.alertsEnabled.description',
+    ...savedSetting(
+      () => auth.user?.alerts_enabled ?? true,
+      (on) => auth.updateAlertsEnabled(on),
+    ),
+  },
+  {
+    title: 'profile.temperaturePanelEnabled.title',
+    description: 'profile.temperaturePanelEnabled.description',
+    ...savedSetting(
+      () => auth.user?.temperature_panel_enabled ?? true,
+      (on) => auth.updateTemperaturePanelEnabled(on),
+    ),
+  },
+  // Apagado por defecto: la papelera siempre visible es lo conocido hasta que alguien elige
+  // cambiarla por el gesto.
+  {
+    title: 'profile.swipeToDelete.title',
+    description: 'profile.swipeToDelete.description',
+    ...savedSetting(
+      () => auth.user?.swipe_to_delete_enabled ?? false,
+      (on) => auth.updateSwipeToDeleteEnabled(on),
+    ),
+  },
+  {
+    title: 'profile.interactionFeedback.title',
+    description: 'profile.interactionFeedback.description',
+    ...savedSetting(
+      () => auth.user?.interaction_feedback_enabled ?? true,
+      (on) => auth.updateInteractionFeedbackEnabled(on),
+    ),
+  },
+]
+
+// --- Ajustes: barra de accesos ---
+
+const actionBar = savedSetting<Category[]>(
+  () => auth.user?.action_bar_categories ?? [...ALL_CATEGORIES],
+  (categories) => auth.updateActionBarCategories(categories),
+)
+
+// "Hitos" se pinta al final de la misma fila, pero es el interruptor maestro de la función
+// y no "qué icono muestro en la barra": tiene su propio ajuste y no cuenta para el mínimo.
+const milestones = savedSetting(
+  () => auth.user?.milestones_enabled ?? true,
+  (on) => auth.updateMilestonesEnabled(on),
+)
+
 const actionBarToggleOptions = computed(() => [
   { category: 'feed' as const, label: t('dashboard.quickLog.feed') },
   { category: 'sleep' as const, label: t('dashboard.quickLog.sleep') },
@@ -247,205 +359,37 @@ const actionBarToggleOptions = computed(() => [
   { category: 'temperature' as const, label: t('dashboard.quickLog.temperature') },
 ])
 
-// Guardado al vuelo (como el selector de idioma), no un formulario con
-// botón "Guardar" aparte. El toggle en sí es instantáneo (sin deshabilitar
-// nada mientras la petición está en curso - eso es lo que hacía parpadear
-// los 5 iconos en cada pulsación) y solo se deshace si el PUT falla; el
-// token descarta la respuesta de una petición ya superada por un click
-// más reciente sobre la misma categoría, para no revertir un estado que
-// el usuario ya cambió otra vez. Si al desmarcar quedarían menos de
-// MIN_ACTION_BAR_CATEGORIES, el icono se deshabilita en la plantilla en
-// vez de dejar que el usuario llegue al error 422 del backend. La barra
-// de accesos que de verdad se ve en el dashboard lee
-// `auth.user.action_bar_categories` directamente (ver
-// `DashboardView.vue`), no esta selección - son dos copias
-// independientes, sincronizadas por el propio `auth.user` cuando cambia.
-let actionBarSaveToken = 0
+// Con MIN_ACTION_BAR_CATEGORIES marcadas, la plantilla deshabilita las que quedan: así nadie
+// llega al error 422 del servidor.
+function toggleActionBarCategory(category: Category) {
+  const selected = actionBar.current.value
+  const isSelected = selected.includes(category)
+  if (isSelected && selected.length <= MIN_ACTION_BAR_CATEGORIES) return
 
-async function toggleActionBarCategory(category: Category) {
-  const previous = actionBarSelection.value
-  const isSelected = previous.includes(category)
-  if (isSelected && previous.length <= MIN_ACTION_BAR_CATEGORIES) return
-
-  const next = isSelected ? previous.filter((c) => c !== category) : [...previous, category]
-  actionBarSelection.value = next
   feedback.tap()
-
-  const token = ++actionBarSaveToken
-  try {
-    await auth.updateActionBarCategories(next)
-  } catch {
-    if (token === actionBarSaveToken) {
-      actionBarSelection.value = previous
-      toast.show(t('profile.actionBar.saveError'), 'error')
-    }
-  }
+  void actionBar.choose(
+    isSelected ? selected.filter((c) => c !== category) : [...selected, category],
+  )
 }
 
-// --- Ajustes: predicciones ---
-
-// Mismo patrón que la barra de accesos: guardado al vuelo, revertido
-// solo si el PUT falla, con un token para descartar la respuesta de una
-// pulsación ya superada por otra más reciente.
-const predictionsEnabled = ref(true)
-let predictionsSaveToken = 0
-
-async function onTogglePredictions() {
-  const previous = predictionsEnabled.value
-  const next = !previous
-  predictionsEnabled.value = next
+function toggleMilestones() {
   feedback.tap()
-
-  const token = ++predictionsSaveToken
-  try {
-    await auth.updatePredictionsEnabled(next)
-  } catch {
-    if (token === predictionsSaveToken) {
-      predictionsEnabled.value = previous
-      toast.show(t('profile.predictions.saveError'), 'error')
-    }
-  }
+  void milestones.choose(!milestones.current.value)
 }
 
-// --- Ajustes: borrar con swipe ---
+// --- Ajustes: valores por defecto de los formularios ---
 
-// Mismo patrón guardado-al-vuelo que predicciones/barra de accesos -
-// desactivado por defecto (ver migración): la papelera siempre visible
-// sigue siendo el comportamiento conocido hasta que alguien elige
-// activamente sustituirla por el gesto.
-const swipeToDeleteEnabled = ref(false)
-let swipeToDeleteSaveToken = 0
-
-async function onToggleSwipeToDelete() {
-  const previous = swipeToDeleteEnabled.value
-  const next = !previous
-  swipeToDeleteEnabled.value = next
-  feedback.tap()
-
-  const token = ++swipeToDeleteSaveToken
-  try {
-    await auth.updateSwipeToDeleteEnabled(next)
-  } catch {
-    if (token === swipeToDeleteSaveToken) {
-      swipeToDeleteEnabled.value = previous
-      toast.show(t('profile.swipeToDelete.saveError'), 'error')
-    }
-  }
-}
-
-// --- Ajustes: tarjetas resumen del día ---
-
-// Mismo patrón guardado-al-vuelo que los dos anteriores - activado por
-// defecto (ver migración): las tarjetas ya eran visibles para todo el
-// mundo antes de que existiera este ajuste.
-const todaySummaryEnabled = ref(true)
-let todaySummarySaveToken = 0
-
-async function onToggleTodaySummary() {
-  const previous = todaySummaryEnabled.value
-  const next = !previous
-  todaySummaryEnabled.value = next
-  feedback.tap()
-
-  const token = ++todaySummarySaveToken
-  try {
-    await auth.updateTodaySummaryEnabled(next)
-  } catch {
-    if (token === todaySummarySaveToken) {
-      todaySummaryEnabled.value = previous
-      toast.show(t('profile.todaySummary.saveError'), 'error')
-    }
-  }
-}
-
-// --- Ajustes: sonido y vibración al interactuar ---
-
-// Mismo patrón guardado-al-vuelo que los tres anteriores - activado por
-// defecto (ver migración). feedback.tap() en los otros tres onToggleX
-// de este fichero lee este mismo ajuste en el momento de sonar/vibrar,
-// así que apagarlo aquí silencia también la pulsación con la que se
-// apaga (última confirmación antes del silencio, como un interruptor
-// físico) sin necesitar ningún caso especial.
-const interactionFeedbackEnabled = ref(true)
-let interactionFeedbackSaveToken = 0
-
-async function onToggleInteractionFeedback() {
-  const previous = interactionFeedbackEnabled.value
-  const next = !previous
-  interactionFeedbackEnabled.value = next
-  feedback.tap()
-
-  const token = ++interactionFeedbackSaveToken
-  try {
-    await auth.updateInteractionFeedbackEnabled(next)
-  } catch {
-    if (token === interactionFeedbackSaveToken) {
-      interactionFeedbackEnabled.value = previous
-      toast.show(t('profile.interactionFeedback.saveError'), 'error')
-    }
-  }
-}
-
-// --- Ajustes: hitos ---
-
-// Mismo patrón guardado-al-vuelo que los demás interruptores de esta
-// familia - activado por defecto (ver migración): los hitos ya eran
-// visibles para todo el mundo antes de que existiera este ajuste.
-const milestonesEnabled = ref(true)
-let milestonesEnabledSaveToken = 0
-
-async function onToggleMilestones() {
-  const previous = milestonesEnabled.value
-  const next = !previous
-  milestonesEnabled.value = next
-  feedback.tap()
-
-  const token = ++milestonesEnabledSaveToken
-  try {
-    await auth.updateMilestonesEnabled(next)
-  } catch {
-    if (token === milestonesEnabledSaveToken) {
-      milestonesEnabled.value = previous
-      toast.show(t('profile.milestonesEnabled.saveError'), 'error')
-    }
-  }
-}
-
-// --- Ajustes: talla de pañal por defecto ---
-
-// A diferencia de los interruptores de arriba, esto no es un booleano
-// sino "cuál de estas opciones" - mismo patrón guardado-al-vuelo, pero
-// sin el booleano `next`: cada chip llama directamente con su propio
-// valor (o '' para "Sin indicar"). Solo preselecciona al CREAR un
-// pañal nuevo (ver `openSheet()` en DashboardView.vue) - editar uno
-// existente siempre muestra su propia talla ya guardada, nunca este
-// valor por defecto.
+// Solo preseleccionan al CREAR una entrada (ver `openSheet()` en DashboardView.vue): al
+// editar se ve siempre lo guardado.
 const diaperSizeOptions = computed(() => [
   { value: '' as DiaperSize | '', label: t('dashboard.diaperForm.sizeUnspecified') },
   ...DIAPER_SIZES.map((size) => ({ value: size as DiaperSize | '', label: size })),
 ])
-const defaultDiaperSize = ref<DiaperSize | ''>('')
-let defaultDiaperSizeSaveToken = 0
+const defaultDiaperSize = savedSetting<DiaperSize | ''>(
+  () => auth.user?.default_diaper_size ?? '',
+  (size) => auth.updateDefaultDiaperSize(size || null),
+)
 
-async function onSelectDefaultDiaperSize(value: DiaperSize | '') {
-  const previous = defaultDiaperSize.value
-  defaultDiaperSize.value = value
-
-  const token = ++defaultDiaperSizeSaveToken
-  try {
-    await auth.updateDefaultDiaperSize(value || null)
-  } catch {
-    if (token === defaultDiaperSizeSaveToken) {
-      defaultDiaperSize.value = previous
-      toast.show(t('profile.defaultDiaperSize.saveError'), 'error')
-    }
-  }
-}
-
-// --- Ajustes: lugar de toma de temperatura por defecto ---
-
-// Mismo patrón que la talla de pañal por defecto: solo preselecciona al
-// CREAR una temperatura (ver `openSheet()` en DashboardView.vue).
 const temperatureMethodOptions = computed(() => [
   { value: '' as TemperatureMethod | '', label: t('dashboard.temperatureForm.methodUnspecified') },
   ...TEMPERATURE_METHODS.map((method) => ({
@@ -453,25 +397,10 @@ const temperatureMethodOptions = computed(() => [
     label: t(`dashboard.temperatureForm.methods.${method}`),
   })),
 ])
-const defaultTemperatureMethod = ref<TemperatureMethod | ''>('')
-let defaultTemperatureMethodSaveToken = 0
-
-async function onSelectDefaultTemperatureMethod(value: TemperatureMethod | '') {
-  const previous = defaultTemperatureMethod.value
-  defaultTemperatureMethod.value = value
-
-  const token = ++defaultTemperatureMethodSaveToken
-  try {
-    await auth.updateDefaultTemperatureMethod(value || null)
-  } catch {
-    if (token === defaultTemperatureMethodSaveToken) {
-      defaultTemperatureMethod.value = previous
-      toast.show(t('profile.defaultTemperatureMethod.saveError'), 'error')
-    }
-  }
-}
-
-// --- Ajustes: duración de toma al pecho por defecto ---
+const defaultTemperatureMethod = savedSetting<TemperatureMethod | ''>(
+  () => auth.user?.default_temperature_method ?? '',
+  (method) => auth.updateDefaultTemperatureMethod(method || null),
+)
 
 const feedDurationOptions = computed(() => [
   {
@@ -484,113 +413,19 @@ const feedDurationOptions = computed(() => [
     label: feedDurationLabel(minutes),
   })),
 ])
-const defaultFeedDurationMinutes = ref<number | null>(null)
-let defaultFeedDurationSaveToken = 0
+const defaultFeedDuration = savedSetting<number | null>(
+  () => auth.user?.default_feed_duration_minutes ?? null,
+  (minutes) => auth.updateDefaultFeedDuration(minutes),
+)
 
-async function onSelectDefaultFeedDuration(value: number | null) {
-  const previous = defaultFeedDurationMinutes.value
-  defaultFeedDurationMinutes.value = value
-
-  const token = ++defaultFeedDurationSaveToken
-  try {
-    await auth.updateDefaultFeedDuration(value)
-  } catch {
-    if (token === defaultFeedDurationSaveToken) {
-      defaultFeedDurationMinutes.value = previous
-      toast.show(t('profile.defaultFeedDuration.saveError'), 'error')
-    }
-  }
-}
-
-// --- Ajustes: enlaces visibles en el dashboard ---
-
-// Mismo patrón guardado-al-vuelo que el resto - activados por defecto
-// (ver migración). Solo muestran/ocultan la tarjeta de enlace
-// correspondiente en el dashboard (`SoundsLinkCard.vue`/
-// `StatsLinkCard.vue`); la ruta en sí (`/sonidos`/`/estadisticas`)
-// sigue accesible directamente, mismo alcance que ya tiene
-// `today_summary_enabled` sobre `TodaySummary.vue`.
-const soundsEnabled = ref(true)
-let soundsEnabledSaveToken = 0
-
-async function onToggleSoundsEnabled() {
-  const previous = soundsEnabled.value
-  const next = !previous
-  soundsEnabled.value = next
-  feedback.tap()
-
-  const token = ++soundsEnabledSaveToken
-  try {
-    await auth.updateSoundsEnabled(next)
-  } catch {
-    if (token === soundsEnabledSaveToken) {
-      soundsEnabled.value = previous
-      toast.show(t('profile.soundsEnabled.saveError'), 'error')
-    }
-  }
-}
-
-const statsEnabled = ref(true)
-let statsEnabledSaveToken = 0
-
-async function onToggleStatsEnabled() {
-  const previous = statsEnabled.value
-  const next = !previous
-  statsEnabled.value = next
-  feedback.tap()
-
-  const token = ++statsEnabledSaveToken
-  try {
-    await auth.updateStatsEnabled(next)
-  } catch {
-    if (token === statsEnabledSaveToken) {
-      statsEnabled.value = previous
-      toast.show(t('profile.statsEnabled.saveError'), 'error')
-    }
-  }
-}
-
-// Panel de temperatura del Dashboard (TemperatureCard.vue) - mismo patrón.
-const temperaturePanelEnabled = ref(true)
-let temperaturePanelSaveToken = 0
-
-async function onToggleTemperaturePanel() {
-  const previous = temperaturePanelEnabled.value
-  const next = !previous
-  temperaturePanelEnabled.value = next
-  feedback.tap()
-
-  const token = ++temperaturePanelSaveToken
-  try {
-    await auth.updateTemperaturePanelEnabled(next)
-  } catch {
-    if (token === temperaturePanelSaveToken) {
-      temperaturePanelEnabled.value = previous
-      toast.show(t('profile.temperaturePanelEnabled.saveError'), 'error')
-    }
-  }
-}
-
-// Avisos suaves del Dashboard (DailyAlertsCard.vue) - mismo patrón.
-const alertsEnabled = ref(true)
-let alertsEnabledSaveToken = 0
-
-async function onToggleAlertsEnabled() {
-  const previous = alertsEnabled.value
-  const next = !previous
-  alertsEnabled.value = next
-  feedback.tap()
-
-  const token = ++alertsEnabledSaveToken
-  try {
-    await auth.updateAlertsEnabled(next)
-  } catch {
-    if (token === alertsEnabledSaveToken) {
-      alertsEnabled.value = previous
-      toast.show(t('profile.alertsEnabled.saveError'), 'error')
-    }
-  }
-}
+const savedSettings = [
+  ...switches,
+  actionBar,
+  milestones,
+  defaultDiaperSize,
+  defaultTemperatureMethod,
+  defaultFeedDuration,
+]
 
 // Cuántas veces se ha abierto: la lista de sesiones empieza plegada cada vez.
 const sheetOpenings = ref(0)
@@ -610,19 +445,7 @@ watch(
     currentPassword.value = ''
     newPassword.value = ''
     newPasswordConfirmation.value = ''
-    actionBarSelection.value = auth.user?.action_bar_categories ?? [...ALL_CATEGORIES]
-    predictionsEnabled.value = auth.user?.predictions_enabled ?? true
-    swipeToDeleteEnabled.value = auth.user?.swipe_to_delete_enabled ?? false
-    todaySummaryEnabled.value = auth.user?.today_summary_enabled ?? true
-    interactionFeedbackEnabled.value = auth.user?.interaction_feedback_enabled ?? true
-    defaultDiaperSize.value = auth.user?.default_diaper_size ?? ''
-    defaultTemperatureMethod.value = auth.user?.default_temperature_method ?? ''
-    defaultFeedDurationMinutes.value = auth.user?.default_feed_duration_minutes ?? null
-    soundsEnabled.value = auth.user?.sounds_enabled ?? true
-    statsEnabled.value = auth.user?.stats_enabled ?? true
-    alertsEnabled.value = auth.user?.alerts_enabled ?? true
-    temperaturePanelEnabled.value = auth.user?.temperature_panel_enabled ?? true
-    milestonesEnabled.value = auth.user?.milestones_enabled ?? true
+    for (const setting of savedSettings) setting.reset()
     exportedData.value = false
     deleteOpen.value = false
     deletePassword.value = ''
@@ -744,186 +567,26 @@ watch(
       />
     </div>
 
-    <!-- Todos los interruptores on/off del perfil, en un único bloque -
-         antes estaban partidos en dos grupos separados por los
-         selectores de talla/duración de en medio, sin ningún motivo
-         real para no estar juntos (mismo patrón de interacción los
-         6 que quedan aquí - "Hitos" se mudó dentro de "Barra de
-         accesos" más abajo, ver el comentario de esa sección: no era
-         un ajuste genérico, era específico de esa otra sección).
-         Ordenados por qué controlan: primero los que deciden qué se
-         ve en el Dashboard (Predicciones, Tarjetas resumen, enlaces a
-         Sonidos/Estadísticas), luego los que cambian cómo se
-         comporta la interacción (swipe para borrar, sonido/
-         vibración). -->
-    <div class="mt-6 flex items-start justify-between gap-4 border-t border-border pt-5">
-      <div>
-        <span class="field-label">{{ t('profile.predictions.title') }}</span>
-        <p class="text-xs text-text-muted">{{ t('profile.predictions.description') }}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="predictionsEnabled"
-        :aria-label="t('profile.predictions.title')"
-        class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-        :class="predictionsEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-        @click="onTogglePredictions"
+    <!-- La fila entera es la etiqueta: se cambia tocando también el texto. -->
+    <div class="mt-6 flex flex-col gap-4 border-t border-border pt-5">
+      <label
+        v-for="(setting, index) in switches"
+        :key="setting.title"
+        class="flex items-start justify-between gap-4"
       >
-        <span
-          class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-          :style="{ left: predictionsEnabled ? '22px' : '2px' }"
-        ></span>
-      </button>
-    </div>
-
-    <div class="mt-4 flex items-start justify-between gap-4">
-      <div>
-        <span class="field-label">{{ t('profile.todaySummary.title') }}</span>
-        <p class="text-xs text-text-muted">{{ t('profile.todaySummary.description') }}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="todaySummaryEnabled"
-        :aria-label="t('profile.todaySummary.title')"
-        class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-        :class="todaySummaryEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-        @click="onToggleTodaySummary"
-      >
-        <span
-          class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-          :style="{ left: todaySummaryEnabled ? '22px' : '2px' }"
-        ></span>
-      </button>
-    </div>
-
-    <div class="mt-4 flex items-start justify-between gap-4">
-      <div>
-        <span class="field-label">{{ t('profile.soundsEnabled.title') }}</span>
-        <p class="text-xs text-text-muted">{{ t('profile.soundsEnabled.description') }}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="soundsEnabled"
-        :aria-label="t('profile.soundsEnabled.title')"
-        class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-        :class="soundsEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-        @click="onToggleSoundsEnabled"
-      >
-        <span
-          class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-          :style="{ left: soundsEnabled ? '22px' : '2px' }"
-        ></span>
-      </button>
-    </div>
-
-    <div class="mt-4 flex items-start justify-between gap-4">
-      <div>
-        <span class="field-label">{{ t('profile.statsEnabled.title') }}</span>
-        <p class="text-xs text-text-muted">{{ t('profile.statsEnabled.description') }}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="statsEnabled"
-        :aria-label="t('profile.statsEnabled.title')"
-        class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-        :class="statsEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-        @click="onToggleStatsEnabled"
-      >
-        <span
-          class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-          :style="{ left: statsEnabled ? '22px' : '2px' }"
-        ></span>
-      </button>
-    </div>
-
-    <div class="mt-4 flex items-start justify-between gap-4">
-      <div>
-        <span class="field-label">{{ t('profile.alertsEnabled.title') }}</span>
-        <p class="text-xs text-text-muted">{{ t('profile.alertsEnabled.description') }}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="alertsEnabled"
-        :aria-label="t('profile.alertsEnabled.title')"
-        class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-        :class="alertsEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-        @click="onToggleAlertsEnabled"
-      >
-        <span
-          class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-          :style="{ left: alertsEnabled ? '22px' : '2px' }"
-        ></span>
-      </button>
-    </div>
-
-    <div class="mt-4 flex items-start justify-between gap-4">
-      <div>
-        <span class="field-label">{{ t('profile.temperaturePanelEnabled.title') }}</span>
-        <p class="text-xs text-text-muted">
-          {{ t('profile.temperaturePanelEnabled.description') }}
-        </p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="temperaturePanelEnabled"
-        :aria-label="t('profile.temperaturePanelEnabled.title')"
-        class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-        :class="temperaturePanelEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-        @click="onToggleTemperaturePanel"
-      >
-        <span
-          class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-          :style="{ left: temperaturePanelEnabled ? '22px' : '2px' }"
-        ></span>
-      </button>
-    </div>
-
-    <div class="mt-4 flex items-start justify-between gap-4">
-      <div>
-        <span class="field-label">{{ t('profile.swipeToDelete.title') }}</span>
-        <p class="text-xs text-text-muted">{{ t('profile.swipeToDelete.description') }}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="swipeToDeleteEnabled"
-        :aria-label="t('profile.swipeToDelete.title')"
-        class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-        :class="swipeToDeleteEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-        @click="onToggleSwipeToDelete"
-      >
-        <span
-          class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-          :style="{ left: swipeToDeleteEnabled ? '22px' : '2px' }"
-        ></span>
-      </button>
-    </div>
-
-    <div class="mt-4 flex items-start justify-between gap-4">
-      <div>
-        <span class="field-label">{{ t('profile.interactionFeedback.title') }}</span>
-        <p class="text-xs text-text-muted">{{ t('profile.interactionFeedback.description') }}</p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="interactionFeedbackEnabled"
-        :aria-label="t('profile.interactionFeedback.title')"
-        class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-        :class="interactionFeedbackEnabled ? 'bg-brand' : 'bg-surface-sunken'"
-        @click="onToggleInteractionFeedback"
-      >
-        <span
-          class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-          :style="{ left: interactionFeedbackEnabled ? '22px' : '2px' }"
-        ></span>
-      </button>
+        <span>
+          <span class="field-label">{{ t(setting.title) }}</span>
+          <span :id="`setting-${index}`" class="block text-xs text-text-muted">{{
+            t(setting.description)
+          }}</span>
+        </span>
+        <ToggleSwitch
+          :model-value="setting.current.value"
+          :label="t(setting.title)"
+          :aria-describedby="`setting-${index}`"
+          @update:model-value="setting.choose"
+        />
+      </label>
     </div>
 
     <div class="mt-6 border-t border-border pt-5">
@@ -937,21 +600,23 @@ watch(
           v-for="option in actionBarToggleOptions"
           :key="option.category"
           type="button"
-          :aria-pressed="actionBarSelection.includes(option.category)"
+          :aria-pressed="actionBar.current.value.includes(option.category)"
           :aria-label="option.label"
           :disabled="
-            actionBarSelection.includes(option.category) &&
-            actionBarSelection.length <= MIN_ACTION_BAR_CATEGORIES
+            actionBar.current.value.includes(option.category) &&
+            actionBar.current.value.length <= MIN_ACTION_BAR_CATEGORIES
           "
           class="group flex select-none flex-col items-center gap-1.5 text-[0.65rem] font-semibold disabled:cursor-not-allowed"
-          :class="actionBarSelection.includes(option.category) ? 'text-text' : 'text-text-muted'"
+          :class="
+            actionBar.current.value.includes(option.category) ? 'text-text' : 'text-text-muted'
+          "
           @click="toggleActionBarCategory(option.category)"
         >
           <span class="relative">
             <span
               class="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 shadow-sm transition-[transform,background-color,border-color] duration-150 ease-out group-active:scale-90 group-disabled:shadow-none"
               :class="
-                actionBarSelection.includes(option.category)
+                actionBar.current.value.includes(option.category)
                   ? [categoryStrongBg[option.category], 'border-transparent text-white']
                   : 'border-border bg-surface text-text-muted group-hover:border-text-muted group-disabled:opacity-50'
               "
@@ -959,7 +624,7 @@ watch(
               <CategoryIcon :category="option.category" class="h-5 w-5" />
             </span>
             <span
-              v-if="actionBarSelection.includes(option.category)"
+              v-if="actionBar.current.value.includes(option.category)"
               class="absolute -bottom-0.5 -right-0.5 grid h-4 w-4 place-items-center rounded-full border-2 border-surface bg-brand text-brand-ink"
             >
               <svg
@@ -976,25 +641,20 @@ watch(
           {{ option.label }}
         </button>
 
-        <!-- "Hitos" - mismo chip, mismo nombre, al final como el resto,
-             pero ligado a `milestonesEnabled` (el interruptor maestro)
-             en vez de a `actionBarSelection`: no es "quiero este icono
-             en la barra", es "uso esta función en absoluto" - de ahí
-             que tampoco lleve el límite de MIN_ACTION_BAR_CATEGORIES,
-             que es cosa de la otra selección. -->
+        <!-- "Hitos": ver `milestones`. -->
         <button
           type="button"
-          :aria-pressed="milestonesEnabled"
+          :aria-pressed="milestones.current.value"
           :aria-label="t('dashboard.quickLog.milestone')"
           class="group flex select-none flex-col items-center gap-1.5 text-[0.65rem] font-semibold"
-          :class="milestonesEnabled ? 'text-text' : 'text-text-muted'"
-          @click="onToggleMilestones"
+          :class="milestones.current.value ? 'text-text' : 'text-text-muted'"
+          @click="toggleMilestones"
         >
           <span class="relative">
             <span
               class="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 shadow-sm transition-[transform,background-color,border-color] duration-150 ease-out group-active:scale-90"
               :class="
-                milestonesEnabled
+                milestones.current.value
                   ? [categoryStrongBg.milestone, 'border-transparent text-white']
                   : 'border-border bg-surface text-text-muted group-hover:border-text-muted'
               "
@@ -1002,7 +662,7 @@ watch(
               <CategoryIcon category="milestone" class="h-5 w-5" />
             </span>
             <span
-              v-if="milestonesEnabled"
+              v-if="milestones.current.value"
               class="absolute -bottom-0.5 -right-0.5 grid h-4 w-4 place-items-center rounded-full border-2 border-surface bg-brand text-brand-ink"
             >
               <svg
@@ -1026,10 +686,10 @@ watch(
       <p class="text-xs text-text-muted">{{ t('profile.defaultDiaperSize.description') }}</p>
       <ChipRadioGroup
         class="mt-2"
-        :model-value="defaultDiaperSize"
+        :model-value="defaultDiaperSize.current.value"
         :options="diaperSizeOptions"
         :aria-label="t('profile.defaultDiaperSize.title')"
-        @update:model-value="onSelectDefaultDiaperSize"
+        @update:model-value="defaultDiaperSize.choose"
       />
     </div>
 
@@ -1040,10 +700,10 @@ watch(
       </p>
       <ChipRadioGroup
         class="mt-2"
-        :model-value="defaultTemperatureMethod"
+        :model-value="defaultTemperatureMethod.current.value"
         :options="temperatureMethodOptions"
         :aria-label="t('profile.defaultTemperatureMethod.title')"
-        @update:model-value="onSelectDefaultTemperatureMethod"
+        @update:model-value="defaultTemperatureMethod.choose"
       />
     </div>
 
@@ -1052,12 +712,12 @@ watch(
       <p class="text-xs text-text-muted">{{ t('profile.defaultFeedDuration.description') }}</p>
       <ChipRadioGroup
         class="mt-2"
-        :model-value="defaultFeedDurationMinutes"
+        :model-value="defaultFeedDuration.current.value"
         :options="feedDurationOptions"
         :aria-label="t('profile.defaultFeedDuration.title')"
         layout="grid grid-cols-4 items-center gap-1.5"
         chip="px-1"
-        @update:model-value="onSelectDefaultFeedDuration"
+        @update:model-value="defaultFeedDuration.choose"
       />
     </div>
 
@@ -1278,10 +938,6 @@ watch(
 </template>
 
 <style scoped>
-.switch-thumb {
-  transition: left 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
 .save-btn {
   position: relative;
 }
@@ -1344,10 +1000,6 @@ watch(
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .switch-thumb {
-    transition: left 0.15s ease;
-  }
-
   .save-btn.is-saved {
     animation: none;
   }

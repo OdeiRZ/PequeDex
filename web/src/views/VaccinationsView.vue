@@ -9,6 +9,7 @@ import { useDateLocale } from '@/composables/useDateLocale'
 import AppMark from '@/components/AppMark.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import ConfirmDeleteButton from '@/components/ConfirmDeleteButton.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { extractValidationMessage } from '@/lib/api'
 import { parseDateOnly, todayDateOnlyString } from '@/lib/localDate'
 import { toLocalInputValue, toUtcIso } from '@/lib/datetimeInput'
@@ -400,25 +401,12 @@ async function onDeleteCheckup() {
           {{ t('vaccinations.optionalHint') }}
         </p>
 
-        <div
+        <label
           class="flex items-center justify-between gap-4 rounded-xl border border-border px-3 py-2.5"
         >
           <span class="text-sm font-medium">{{ t('vaccinations.given') }}</span>
-          <button
-            type="button"
-            role="switch"
-            :aria-checked="vGiven"
-            :aria-label="t('vaccinations.given')"
-            class="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150"
-            :class="vGiven ? 'bg-brand' : 'bg-surface-sunken'"
-            @click="vGiven = !vGiven"
-          >
-            <span
-              class="switch-thumb absolute top-0.5 h-6 w-6 rounded-full bg-surface shadow-sm"
-              :style="{ left: vGiven ? '22px' : '2px' }"
-            ></span>
-          </button>
-        </div>
+          <ToggleSwitch v-model="vGiven" :label="t('vaccinations.given')" />
+        </label>
         <div v-if="vGiven">
           <label for="vaccination-given" class="field-label">{{ t('vaccinations.givenAt') }}</label>
           <input

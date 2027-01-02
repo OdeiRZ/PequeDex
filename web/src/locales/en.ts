@@ -840,6 +840,7 @@ export default {
     newPasswordConfirmation: 'Repeat the new password',
     toastSaved: 'Profile updated.',
     saveError: 'Could not update the profile. Check the email.',
+    settingError: 'Could not save the change. Please try again.',
     toastPasswordSaved: 'Password updated.',
     passwordError: 'Could not change the password. Check the current one.',
     sessions: {
@@ -887,66 +888,51 @@ export default {
     actionBar: {
       title: 'Main bar shortcuts',
       description: 'Choose which quick actions to show at the bottom. Minimum {min}.',
-      saveError: 'Could not save the change. Please try again.',
     },
     predictions: {
       title: 'Predictions',
       description: 'Show estimates for the next feed and next sleep on the dashboard.',
-      saveError: 'Could not save the change. Please try again.',
     },
     swipeToDelete: {
       title: 'Swipe to delete',
       description: 'Swipe an entry left to delete it, instead of the always-visible trash icon.',
-      saveError: 'Could not save the change. Please try again.',
     },
     todaySummary: {
       title: "Today's summary cards",
       description: 'Show the feed, sleep and diaper count cards under the baby card.',
-      saveError: 'Could not save the change. Please try again.',
     },
     interactionFeedback: {
       title: 'Sound & vibration on interaction',
       description: 'A short sound and vibration (where supported) when tapping key buttons.',
-      saveError: 'Could not save the change. Please try again.',
     },
     defaultDiaperSize: {
       title: 'Default diaper size',
       description: 'Preselected when creating a new diaper change - does not affect saved ones.',
-      saveError: 'Could not save the change. Please try again.',
     },
     defaultTemperatureMethod: {
       title: 'Default temperature reading site',
       description: 'Preselected when logging a new temperature - does not affect saved ones.',
-      saveError: 'Could not save the change. Please try again.',
     },
     defaultFeedDuration: {
       title: 'Default breastfeed duration',
       description: 'Preselected when creating a new feed - does not affect saved ones.',
-      saveError: 'Could not save the change. Please try again.',
     },
     soundsEnabled: {
       title: 'Sleep sounds',
       description: 'Show the sleep sounds link on the dashboard.',
-      saveError: 'Could not save the change. Please try again.',
     },
     statsEnabled: {
       title: 'Statistics',
       description: 'Show the statistics link on the dashboard.',
-      saveError: 'Could not save the change. Please try again.',
     },
     alertsEnabled: {
       title: 'Alerts',
       description: 'Gentle alerts on the dashboard, such as several days without a dirty diaper.',
-      saveError: 'Could not save the change. Please try again.',
     },
     temperaturePanelEnabled: {
       title: 'Temperature panel',
       description:
         'Shows the panel with the latest temperatures on the dashboard for 48 h after logging one.',
-      saveError: 'Could not save the change. Please try again.',
-    },
-    milestonesEnabled: {
-      saveError: 'Could not save the change. Please try again.',
     },
   },
 }

@@ -540,7 +540,7 @@ export default {
       vitaminD: {
         title: 'Recordatorio de vitamina D',
         description:
-          'Un aviso diario en el Dashboard para no olvidar la dosis, con registro de qué días se ha dado.',
+          'Un aviso diario en la pantalla principal para no olvidar la dosis, con registro de qué días se ha dado.',
         enableLabel: 'Activar recordatorio',
         startDateLabel: 'Fecha de inicio',
         endDateLabel: 'Fecha de fin',
@@ -848,6 +848,7 @@ export default {
     newPasswordConfirmation: 'Repite la contraseña nueva',
     toastSaved: 'Perfil actualizado.',
     saveError: 'No se ha podido actualizar el perfil. Comprueba el email.',
+    settingError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     toastPasswordSaved: 'Contraseña actualizada.',
     passwordError: 'No se ha podido cambiar la contraseña. Revisa la actual.',
     sessions: {
@@ -894,70 +895,55 @@ export default {
     actionBar: {
       title: 'Accesos de la barra principal',
       description: 'Elige qué accesos rápidos quieres ver abajo. Mínimo {min}.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     },
     predictions: {
       title: 'Predicciones',
       description: 'Muestra estimaciones de la próxima toma y el próximo sueño en el panel.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     },
     swipeToDelete: {
-      title: 'Borrar con swipe',
+      title: 'Borrar deslizando',
       description:
         'Desliza una entrada hacia la izquierda para borrarla, en vez del icono de papelera siempre visible.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     },
     todaySummary: {
       title: 'Tarjetas resumen del día',
       description: 'Muestra las tarjetas de tomas, sueño y pañales bajo la tarjeta del bebé.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     },
     interactionFeedback: {
       title: 'Sonido y vibración al interactuar',
       description:
         'Un sonido breve y una vibración (si el dispositivo lo permite) al pulsar botones importantes.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     },
     defaultDiaperSize: {
       title: 'Talla de pañal por defecto',
       description: 'Preseleccionada al crear un pañal nuevo - no afecta a los ya guardados.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     },
     defaultTemperatureMethod: {
       title: 'Lugar de toma de temperatura por defecto',
       description:
         'Preseleccionado al registrar una temperatura nueva - no afecta a las ya guardadas.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     },
     defaultFeedDuration: {
       title: 'Duración de toma al pecho por defecto',
       description: 'Preseleccionada al crear una toma nueva - no afecta a las ya guardadas.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
     },
     soundsEnabled: {
       title: 'Sonidos para dormir',
-      description: 'Muestra el acceso a los sonidos para dormir en el dashboard.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
+      description: 'Muestra el acceso a los sonidos para dormir en la pantalla principal.',
     },
     statsEnabled: {
       title: 'Estadísticas',
-      description: 'Muestra el acceso a las estadísticas en el dashboard.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
+      description: 'Muestra el acceso a las estadísticas en la pantalla principal.',
     },
     alertsEnabled: {
       title: 'Avisos',
       description:
-        'Avisos suaves en el dashboard, como varios días sin caca o pocos pañales con pis.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
+        'Avisos suaves en la pantalla principal, como varios días sin caca o pocos pañales con pis.',
     },
     temperaturePanelEnabled: {
       title: 'Panel de temperatura',
       description:
-        'Muestra el panel con las últimas temperaturas en el dashboard durante 48 h tras registrar una.',
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
-    },
-    milestonesEnabled: {
-      saveError: 'No se ha podido guardar el cambio. Inténtalo de nuevo.',
+        'Muestra las últimas temperaturas en la pantalla principal durante 48 h tras registrar una.',
     },
   },
 }

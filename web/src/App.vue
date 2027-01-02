@@ -177,7 +177,7 @@ onUnmounted(
 </script>
 
 <template>
-  <div class="relative mx-auto flex min-h-screen max-w-md flex-col overflow-x-clip bg-bg text-text">
+  <div class="relative mx-auto flex min-h-dvh max-w-md flex-col overflow-x-clip bg-bg text-text">
     <!-- Solo se ve al llegar con el teclado. -->
     <a
       href="#contenido"

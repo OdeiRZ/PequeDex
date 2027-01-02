@@ -2,4 +2,6 @@
 
 #app {
   min-height: 100vh;
+  /* Lo visible de verdad: en el navegador del móvil, 100vh incluye lo que tapa su barra. */
+  min-height: 100dvh;
 }

@@ -2,6 +2,15 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // El tema elegido (theme.ts), antes de pintar nada: con el móvil en claro y la app en
+      // oscuro, si no, cada apertura de madrugada empezaba con un fogonazo blanco.
+      try {
+        var theme = localStorage.getItem('pequedex_theme')
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="icon" href="%BASE_URL%favicon.ico" />
     <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon-32.png" />
